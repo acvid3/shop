@@ -1,0 +1,39 @@
+name: Release demo
+
+on:
+  push:
+    tags:
+      - 'demo-*-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Package product folder
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          SLUG="${TAG#demo-}"
+          SLUG="${SLUG%-v*}"
+          VERSION="${TAG##*-v}"
+          test -d "products/$SLUG"
+          test -f "products/$SLUG/README.md"
+          (cd "products/$SLUG" && zip -r "../../${SLUG}-demo.zip" . \
+            -x ".env" ".git/*" "node_modules/*" ".venv/*" "__pycache__/*" "*.pyc")
+          echo "SLUG=$SLUG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" "${SLUG}-demo.zip#Free demo archive (${SLUG} v${VERSION})" \
+            --title "${SLUG} v${VERSION} — free demo" \
+            --notes "Free demo build for ${SLUG} v${VERSION}. Source and full documentation: products/${SLUG}/README.md"

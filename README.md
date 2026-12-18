@@ -1,0 +1,79 @@
+# acvid3 shop
+
+Single public repository for free demo builds of ready-to-use automation tools by Andrii Chekh.
+
+Each product lives in its own folder under `products/<slug>/` with full documentation in `README.md`.
+Demo archives are published as GitHub Releases in this repository, so every download is served directly from GitHub.
+
+## Structure
+
+```text
+products/
+  _template/          # template for a new product (not released)
+  <slug>/             # one demo product
+    README.md         # full product documentation + frontmatter metadata
+    ...               # demo source code, .env.example, docs, assets
+.github/workflows/    # automated demo release packaging
+```
+
+## How to publish a demo
+
+1. Create a product folder from `products/_template/`:
+
+   ```bash
+   cp -R products/_template products/<slug>
+   ```
+
+2. Implement the demo and fill in `products/<slug>/README.md`:
+   - frontmatter (`slug`, `title`, `title_uk`, `subtitle`, `subtitle_uk`, `category`, `tags`, `demo_version`, `github_tag`, etc.)
+   - what the demo does and what is limited
+   - installation and configuration instructions
+   - what the Full Version / Custom service adds
+   - license and changelog
+
+3. Never commit secrets: only `.env.example`, no `.env`, no API keys, no customer data.
+
+4. Push `main` and create a release tag:
+
+   ```bash
+   git tag demo-<slug>-v<version>
+   git push origin demo-<slug>-v<version>
+   ```
+
+   GitHub Actions builds `products/<slug>` into `<slug>-demo.zip` and creates a release.
+   Download URL pattern:
+
+   ```text
+   https://github.com/acvid3/shop/releases/download/demo-<slug>-v<version>/<slug>-demo.zip
+   ```
+
+5. Publish the product page on `acvid3.com` from the README using the site publish tool
+   (`portfolio-hub/tools/shop-publish`). The agent reads `README.md`, generates EN/UA
+   product descriptions, and creates/updates the Store product linked to the GitHub release.
+
+## Product README frontmatter
+
+```yaml
+---
+slug: ai-email-prioritizer
+title: AI Email Prioritizer
+title_uk: AI Email Prioritizer
+subtitle: Prioritize incoming emails with a local AI classifier
+subtitle_uk: Пріоритизація вхідних листів локальним AI-класифікатором
+category: ai-automation
+tags: python, llm, email, automation
+demo_version: 1.0.0
+github_repo: acvid3/shop
+github_path: products/ai-email-prioritizer
+github_tag: demo-ai-email-prioritizer-v1.0.0
+license: Free Demo License
+---
+```
+
+Supported categories: `ai-automation`, `n8n-workflows`, `backend-templates`, `ai-rag-tools`, `other`.
+
+## License
+
+Each demo is provided as a free evaluation build under the license stated in its own
+`README.md` and `LICENSE` file. Full versions and custom integrations are provided
+separately after contacting the author.
