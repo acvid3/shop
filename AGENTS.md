@@ -13,8 +13,13 @@ When an agent is asked to prepare or publish a demo product:
    - `.env.example` variables (never real secrets),
    - license, changelog, and support/contact CTA.
 3. Check that the demo contains no secrets (`.env`, keys, tokens, private data).
-4. Ensure the release tag exists (`demo-<slug>-v<version>`) and the GitHub Release asset
-   `<slug>-demo.zip` is available.
+4. Publish the demo release archive (requires GitHub CLI auth):
+
+   ```bash
+   ./scripts/release-demo.sh <slug>
+   ```
+
+   This creates tag `demo-<slug>-v<version>` and uploads `<slug>-demo.zip` to GitHub Releases.
 5. Generate polished EN and UA product page descriptions from the README:
    - keep the Ukrainian translation natural,
    - describe the business result, not only the technical stack,

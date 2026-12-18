@@ -13,7 +13,7 @@ products/
   <slug>/             # one demo product
     README.md         # full product documentation + frontmatter metadata
     ...               # demo source code, .env.example, docs, assets
-.github/workflows/    # automated demo release packaging
+scripts/              # local demo release helper (zip + GitHub Release)
 ```
 
 ## How to publish a demo
@@ -33,14 +33,18 @@ products/
 
 3. Never commit secrets: only `.env.example`, no `.env`, no API keys, no customer data.
 
-4. Push `main` and create a release tag:
+4. Push `main` and publish the demo release archive:
 
    ```bash
-   git tag demo-<slug>-v<version>
-   git push origin demo-<slug>-v<version>
+   git add products/<slug>
+   git commit -m "feat(demo): add <slug>"
+   git push origin main
+   ./scripts/release-demo.sh <slug>
    ```
 
-   GitHub Actions builds `products/<slug>` into `<slug>-demo.zip` and creates a release.
+   The script reads `demo_version` from `README.md`, creates the git tag
+   `demo-<slug>-v<version>`, packages `products/<slug>` into `<slug>-demo.zip`
+   and uploads it as a GitHub Release asset via `gh`.
    Download URL pattern:
 
    ```text
