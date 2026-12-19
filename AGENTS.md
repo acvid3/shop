@@ -16,13 +16,15 @@ When an agent is asked to prepare or publish a demo product:
    Put product screenshots under `products/<slug>/assets/` and reference them in frontmatter:
    `image: assets/cover.png` and `screenshots: assets/screen-1.png, assets/screen-2.png`.
    Relative paths are resolved by the publish tool to raw.githubusercontent.com URLs.
-4. Publish the demo release archive (requires GitHub CLI auth):
+4. Publish the demo release archive. Preferred: run the **Release demo** GitHub
+   Actions workflow manually with `slug`. Local fallback (requires GitHub CLI auth):
 
    ```bash
    ./scripts/release-demo.sh <slug>
    ```
 
-   This creates tag `demo-<slug>-v<version>` and uploads `<slug>-demo.zip` to GitHub Releases.
+   Either way tag `demo-<slug>-v<version>` is created and `<slug>-demo.zip` is
+   uploaded to GitHub Releases.
 5. Generate polished EN and UA product page descriptions from the README:
    - keep the Ukrainian translation natural,
    - describe the business result, not only the technical stack,
@@ -37,5 +39,9 @@ When an agent is asked to prepare or publish a demo product:
      --description-uk /tmp/<slug>.uk.md
    ```
 
-   The script parses the frontmatter, derives the GitHub download URL, converts the
-   descriptions to HTML, and creates/updates the product in the site Store via admin API.
+   The script validates the README/frontmatter and local screenshots, derives the
+   GitHub download URL, converts descriptions to HTML, and creates/updates the
+   product in the site Store via admin API. Use `--dry-run` with admin credentials
+   to preview the diff. README-managed fields update automatically; admin-managed
+   `visible`, `sort_order` and manually uploaded media are kept unless
+   `--sync-admin-fields` / `--sync-media` is passed.

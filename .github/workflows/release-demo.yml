@@ -1,0 +1,82 @@
+name: Release demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Product slug (folder under products/)'
+        required: true
+        type: string
+      version:
+        description: 'Optional version override (defaults to demo_version in README.md)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate and package product
+        id: package
+        env:
+          SLUG_INPUT: ${{ inputs.slug }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          SLUG="$SLUG_INPUT"
+          if ! [[ "$SLUG" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
+            echo "Invalid slug: $SLUG" >&2
+            exit 1
+          fi
+          README="products/$SLUG/README.md"
+          if [ ! -f "$README" ]; then
+            echo "Missing $README" >&2
+            exit 1
+          fi
+          VERSION="${VERSION_INPUT:-}"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(sed -n 's/^demo_version:[[:space:]]*//p' "$README" | head -1 | tr -d '"'"'" | xargs)"
+          fi
+          if [ -z "$VERSION" ]; then
+            echo "No demo_version found in $README" >&2
+            exit 1
+          fi
+          TAG="demo-${SLUG}-v${VERSION}"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "Tag $TAG already exists. Bump demo_version in $README first." >&2
+            exit 1
+          fi
+          LEAKED="$(find "products/$SLUG" -type f \( -name '.env' -o -name '.env.*' \) ! -name '.env.example' || true)"
+          if [ -n "$LEAKED" ]; then
+            echo "Refusing to package: secret env files found:" >&2
+            echo "$LEAKED" >&2
+            exit 1
+          fi
+          ZIP="${SLUG}-demo.zip"
+          (cd "products/$SLUG" && zip -qr "../../$ZIP" . \
+            -x ".env" "*/.env" ".git/*" "node_modules/*" ".venv/*" "__pycache__/*" "*.pyc")
+          {
+            echo "slug=$SLUG"
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "zip=$ZIP"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.package.outputs.tag }}
+          SLUG: ${{ steps.package.outputs.slug }}
+          VERSION: ${{ steps.package.outputs.version }}
+          ZIP: ${{ steps.package.outputs.zip }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$ZIP#Free demo archive (${SLUG} v${VERSION})" \
+            --title "${SLUG} v${VERSION} — free demo" \
+            --notes "Free demo build for ${SLUG} v${VERSION}. Full documentation: https://github.com/${GITHUB_REPOSITORY}/blob/main/products/${SLUG}/README.md"
