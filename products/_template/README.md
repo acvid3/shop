@@ -11,6 +11,10 @@ github_repo: acvid3/shop
 github_path: products/your-product-slug
 github_tag: demo-your-product-slug-v1.0.0
 license: Free Demo License
+# Optional screenshots (paths relative to this product folder, or full https URLs).
+# On publish they are resolved to raw.githubusercontent.com URLs for the site gallery.
+# image: assets/cover.png
+# screenshots: assets/screen-1.png, assets/screen-2.png
 ---
 
 # Your Product Title

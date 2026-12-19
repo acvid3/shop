@@ -31,9 +31,13 @@ scripts/              # local demo release helper (zip + GitHub Release)
    - what the Full Version / Custom service adds
    - license and changelog
 
-3. Never commit secrets: only `.env.example`, no `.env`, no API keys, no customer data.
+3. Screenshots: put them under `products/<slug>/assets/` and list them in
+   frontmatter (`image` for cover, `screenshots` as a comma-separated list of relative paths).
+   The publish tool converts them to `raw.githubusercontent.com` URLs for the site gallery.
 
-4. Push `main` and publish the demo release archive:
+4. Never commit secrets: only `.env.example`, no `.env`, no API keys, no customer data.
+
+5. Push `main` and publish the demo release archive:
 
    ```bash
    git add products/<slug>
@@ -51,7 +55,7 @@ scripts/              # local demo release helper (zip + GitHub Release)
    https://github.com/acvid3/shop/releases/download/demo-<slug>-v<version>/<slug>-demo.zip
    ```
 
-5. Publish the product page on `acvid3.com` from the README using the site publish tool
+6. Publish the product page on `acvid3.com` from the README using the site publish tool
    (`portfolio-hub/tools/shop-publish`). The agent reads `README.md`, generates EN/UA
    product descriptions, and creates/updates the Store product linked to the GitHub release.
 
@@ -71,6 +75,8 @@ github_repo: acvid3/shop
 github_path: products/ai-email-prioritizer
 github_tag: demo-ai-email-prioritizer-v1.0.0
 license: Free Demo License
+image: assets/cover.png
+screenshots: assets/screen-1.png, assets/screen-2.png
 ---
 ```
 

@@ -13,6 +13,9 @@ When an agent is asked to prepare or publish a demo product:
    - `.env.example` variables (never real secrets),
    - license, changelog, and support/contact CTA.
 3. Check that the demo contains no secrets (`.env`, keys, tokens, private data).
+   Put product screenshots under `products/<slug>/assets/` and reference them in frontmatter:
+   `image: assets/cover.png` and `screenshots: assets/screen-1.png, assets/screen-2.png`.
+   Relative paths are resolved by the publish tool to raw.githubusercontent.com URLs.
 4. Publish the demo release archive (requires GitHub CLI auth):
 
    ```bash
