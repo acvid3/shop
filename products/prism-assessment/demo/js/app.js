@@ -71,6 +71,8 @@ function isMobileApp() {
   return window.innerWidth <= 767;
 }
 
+let lastMobileLayout = isMobileApp();
+
 function renderDesktopTab(tab) {
   if (tab === 'development') renderDevelopment();
   if (tab === 'assessment') renderAssessment();
@@ -1128,7 +1130,7 @@ function renderMobileInsights() {
       }</div>
     </div>
     <div class="m-search-row">
-      <input class="m-input" type="search" placeholder="Search practices…" value="${esc(state.insightSearch)}" data-m-insight-search aria-label="Search practices" />
+      <input class="m-input" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Search practices…" value="${esc(state.insightSearch)}" data-m-insight-search aria-label="Search practices" />
       <select class="m-select" data-m-insight-status aria-label="Moderation state">
         <option value="all">All states</option>
         <option value="approved">Approved</option>
@@ -1482,11 +1484,18 @@ function bindEvents() {
   });
 
   window.addEventListener('resize', () => {
-    if (isMobileApp()) {
+    const nowMobile = isMobileApp();
+    // Ignore height-only changes (mobile virtual keyboard open/close) and
+    // in-mode resizes so focused inputs are never destroyed while typing.
+    if (nowMobile === lastMobileLayout) return;
+    lastMobileLayout = nowMobile;
+    if (nowMobile) {
       if (state.mobileAssessmentOpen) renderMobileAssessment();
       else renderMobile();
-    } else if (state.tab !== 'assessment') {
-      renderDesktopTab(state.tab);
+    } else {
+      state.mobileAssessmentOpen = false;
+      document.body.classList.remove('assessment-active');
+      renderDesktopTab(state.assessmentStarted ? 'assessment' : state.tab);
     }
   });
   window.addEventListener('keydown', (event) => {
