@@ -1,0 +1,6 @@
+{
+  "name": "docverify-demo",
+  "private": true,
+  "type": "module",
+  "description": "Static DocVerify AI demo with a thin BYOK proxy"
+}

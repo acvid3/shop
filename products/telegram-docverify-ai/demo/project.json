@@ -1,0 +1,13 @@
+{
+  "id": "docverify",
+  "name": "DocVerify AI Demo",
+  "description": "Interactive document verification pipeline demo: simulated scenarios + optional BYOK Vision analysis via a thin proxy.",
+  "server": {
+    "install": [],
+    "build": [],
+    "start": ["node", "server.mjs"],
+    "env": {
+      "PORTFOLIO_ID": "docverify"
+    }
+  }
+}
