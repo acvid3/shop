@@ -37,7 +37,14 @@ scripts/              # local demo release helper (zip + GitHub Release)
 
 4. Never commit secrets: only `.env.example`, no `.env`, no API keys, no customer data.
 
-5. Push `main` and publish the demo release archive:
+5. Push `main` and publish the demo release archive.
+
+   **Option A (recommended) — GitHub Actions:** open Actions → **Release demo** →
+   Run workflow and enter the product `slug` (version is optional and defaults to
+   `demo_version` in `README.md`). The workflow validates the folder, blocks
+   secret `.env` files, builds `<slug>-demo.zip` and creates a GitHub Release.
+
+   **Option B — local fallback:**
 
    ```bash
    git add products/<slug>
