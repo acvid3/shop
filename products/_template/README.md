@@ -15,6 +15,8 @@ license: Free Demo License
 # On publish they are resolved to raw.githubusercontent.com URLs for the site gallery.
 # image: assets/cover.png
 # screenshots: assets/screen-1.png, assets/screen-2.png
+# Optional live hosted UI demo URL (https://...)
+# ui_demo_url: https://demo.acvid3.com/your-product
 ---
 
 # Your Product Title

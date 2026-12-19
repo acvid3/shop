@@ -84,6 +84,7 @@ github_tag: demo-ai-email-prioritizer-v1.0.0
 license: Free Demo License
 image: assets/cover.png
 screenshots: assets/screen-1.png, assets/screen-2.png
+ui_demo_url: https://demo.acvid3.com/ai-email-prioritizer
 ---
 ```
 
