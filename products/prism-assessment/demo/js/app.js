@@ -43,6 +43,9 @@ const state = {
   insightCategory: 'all',
   insightStatus: 'all',
   insightSearch: '',
+  mobileTab: 'development',
+  mobileAssessmentOpen: false,
+  mobileProfileSegment: 'overview',
 };
 
 function showToast(message, tone = '') {
@@ -64,6 +67,18 @@ function closeMobileMenu() {
   }
 }
 
+function isMobileApp() {
+  return window.innerWidth <= 767;
+}
+
+function renderDesktopTab(tab) {
+  if (tab === 'development') renderDevelopment();
+  if (tab === 'assessment') renderAssessment();
+  if (tab === 'profile') renderProfile();
+  if (tab === 'report') renderReport();
+  if (tab === 'insights') renderInsights();
+}
+
 function goto(tab) {
   state.tab = tab;
   closeMobileMenu();
@@ -76,11 +91,18 @@ function goto(tab) {
     else btn.removeAttribute('aria-current');
   });
   $$('.tab').forEach((section) => section.classList.toggle('active', section.id === `tab-${tab}`));
-  if (tab === 'development') renderDevelopment();
-  if (tab === 'assessment') renderAssessment();
-  if (tab === 'profile') renderProfile();
-  if (tab === 'report') renderReport();
-  if (tab === 'insights') renderInsights();
+  if (isMobileApp()) {
+    if (tab === 'assessment') {
+      openMobileAssessment();
+      return;
+    }
+    state.mobileTab = tab;
+    renderMobile();
+    return;
+  }
+  state.mobileAssessmentOpen = false;
+  document.body.classList.remove('assessment-active');
+  renderDesktopTab(tab);
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
@@ -486,6 +508,9 @@ function submitAssessment() {
   state.assessmentStarted = false;
   state.currentIndex = 0;
   state.answers = {};
+  state.mobileAssessmentOpen = false;
+  document.body.classList.remove('assessment-active');
+  state.mobileTab = 'profile';
   goto('profile');
   showToast('Assessment complete — your competency profile and growth report are ready.');
 }
@@ -848,6 +873,443 @@ function renderInsights() {
     : '<div class="panel"><div class="panel-body"><div class="empty-state">No practices match the current search and filters.</div></div></div>';
 }
 
+
+/* ---------------- Dedicated mobile application (<=767px) ---------------- */
+
+function reportSelectOptionsHtml() {
+  return engine.reports
+    .map(
+      (report) =>
+        `<option value="${esc(report.id)}">${esc(report.id)} · ${esc(formatDate(report.completedAt))} · ${report.overall.toFixed(1)}</option>`
+    )
+    .join('');
+}
+
+function mobileScreenHead(kicker, title, desc = '') {
+  return `<div class="m-screen-head">
+    <div class="m-eyebrow">${esc(kicker)}</div>
+    <h1 class="m-title">${esc(title)}</h1>
+    ${desc ? `<p class="m-lead">${esc(desc)}</p>` : ''}
+  </div>`;
+}
+
+function mobileCompetencyRow(item, delta = null) {
+  const band = scoreBand(item.score);
+  return `<div class="m-comp-row">
+    <div class="m-comp-head">
+      <div><span class="m-comp-name">${esc(item.label)}</span><span class="m-comp-desc">${esc(COMPETENCY_MAP[item.key]?.description || '')}</span></div>
+      <div class="m-comp-score"><strong>${item.score}</strong>${delta != null ? deltaChip(delta) : ''}</div>
+    </div>
+    <div class="m-track"><div class="m-fill ${band}" style="width:${item.score}%"></div></div>
+  </div>`;
+}
+
+function renderMobileDevelopment() {
+  const el = $('#m-development');
+  if (!el) return;
+  const latest = engine.getLatestReport();
+  const previous = engine.getPreviousReport(latest.id);
+  const comparison = compareReports(latest, previous);
+  const draft = answeredCount();
+  el.innerHTML = `
+    ${mobileScreenHead('Your capability overview', 'Your capability landscape.', 'Understand your strengths and choose one clear next step.')}
+    <div class="m-card m-score-card">
+      ${overallRing(latest.overall, 'compact')}
+      <div class="m-score-copy">
+        <span class="profile-label-pill">${esc(latest.profileLabel)}</span>
+        <div class="m-score-meta">${esc(latest.assessmentTitle)} · ${esc(formatDate(latest.completedAt))}${comparison ? ` · ${comparison.overallDelta >= 0 ? '+' : ''}${comparison.overallDelta}` : ''}</div>
+      </div>
+    </div>
+    <div class="m-primary-actions">
+      <button class="m-btn m-btn-primary" type="button" data-m-go="assessment">${draft ? `Continue assessment (${draft}/${QUESTIONS.length})` : 'Start assessment →'}</button>
+      <button class="m-btn" type="button" data-m-go="profile">View profile</button>
+    </div>
+    <div class="m-card">
+      <div class="m-card-head"><span>Competency overview</span><span class="m-mono">0–100</span></div>
+      <div class="m-comp-list">
+        ${latest.orderedScores.map((item) => mobileCompetencyRow(item, comparison?.deltas?.[item.key])).join('')}
+      </div>
+    </div>
+    <button class="m-card m-report-card" type="button" data-m-go="report">
+      <span class="m-card-head"><span>Latest growth report</span><span class="m-link">Open →</span></span>
+      <span class="m-report-title">${esc(latest.profileLabel)} · ${esc(latest.id)}</span>
+      <span class="m-report-meta">${esc(formatDate(latest.completedAt))} · ${esc(latest.assessmentTitle)}</span>
+      <span class="m-report-summary">${esc(latest.coachNote)}</span>
+    </button>
+    <div class="m-card">
+      <div class="m-card-head"><span>Next assessment</span><span class="pill pill-available">Active</span></div>
+      <div class="m-catalog-title">${esc(ASSESSMENT.title)}</div>
+      <div class="m-mono">${QUESTIONS.length} questions · ${ASSESSMENT.minutes} min · ${COMPETENCIES.length} competencies</div>
+      <p class="m-card-text">${esc(ASSESSMENT.description)}</p>
+      <button class="m-btn m-btn-primary" type="button" data-m-go="assessment">${draft ? 'Continue assessment' : 'Start assessment'}</button>
+    </div>`;
+}
+
+function renderMobileProfile() {
+  const el = $('#m-profile');
+  if (!el) return;
+  const report = engine.getReport(state.selectedReportId);
+  const previous = engine.getPreviousReport(report.id);
+  const comparison = compareReports(report, previous);
+  const segment = state.mobileProfileSegment || 'overview';
+
+  let body = '';
+  if (segment === 'overview') {
+    body = `
+      <div class="m-card">
+        <div class="m-card-head"><span>Competencies</span><span class="m-mono">0–100</span></div>
+        <div class="m-comp-list">
+          ${report.orderedScores.map((item) => mobileCompetencyRow(item, comparison?.deltas?.[item.key])).join('')}
+        </div>
+      </div>
+      <details class="m-card m-details">
+        <summary>Competency radar map</summary>
+        <div class="m-radar">${radarSvg(report.scores, previous?.scores)}</div>
+        <div class="radar-legend centered"><span class="legend-current">Current</span>${previous ? '<span class="legend-previous">Previous</span>' : ''}</div>
+      </details>`;
+  } else if (segment === 'strengths') {
+    body = `<div class="m-card"><div class="m-card-head"><span>Your strongest capabilities</span><span class="m-mono">${report.strengths.length}</span></div>
+      ${report.strengths
+        .map(
+          (item) => `<div class="m-list-row"><div class="m-list-main"><strong>${esc(item.label)}</strong><span>${esc(COMPETENCY_MAP[item.key]?.description || '')}</span></div><span class="m-list-score">${item.score}</span></div>`
+        )
+        .join('')}</div>`;
+  } else {
+    body = `<div class="m-card"><div class="m-card-head"><span>Where to focus next</span><span class="m-mono">${report.developmentAreas.length}</span></div>
+      ${report.developmentAreas
+        .map(
+          (item) => `<div class="m-list-row"><div class="m-list-main"><strong>${esc(item.label)}</strong><span>${esc(COMPETENCY_MAP[item.key]?.description || '')}</span></div><span class="m-list-score">${item.score}</span></div>`
+        )
+        .join('')}</div>
+      <div class="m-card"><div class="m-card-head"><span>Suggested first action</span></div>
+        <div class="m-catalog-title">${esc(report.recommendations[0]?.title || 'Keep practising')}</div>
+        <p class="m-card-text">${esc(report.recommendations[0]?.action || '')}</p>
+        <div class="m-mono">${esc(report.recommendations[0]?.timeframe || '')}</div>
+      </div>`;
+  }
+
+  el.innerHTML = `
+    ${mobileScreenHead('Competency profile', 'Your strengths, mapped.')}
+    <label class="m-field-label" for="m-profile-report">Report</label>
+    <select class="m-select" id="m-profile-report" data-m-report-select>${reportSelectOptionsHtml()}</select>
+    <div class="m-card m-score-card">
+      ${overallRing(report.overall, 'compact')}
+      <div class="m-score-copy">
+        <span class="profile-label-pill">${esc(report.profileLabel)}</span>
+        <div class="m-score-meta">${esc(report.assessmentTitle)} · ${esc(formatDate(report.completedAt))}${comparison ? ` · ${comparison.overallDelta >= 0 ? '+' : ''}${comparison.overallDelta} vs previous` : ''}</div>
+      </div>
+    </div>
+    <div class="m-segments" role="group" aria-label="Profile sections">
+      ${[
+        ['overview', 'Overview'],
+        ['strengths', 'Strengths'],
+        ['growth', 'Growth'],
+      ]
+        .map(([key, label]) => `<button type="button" class="${segment === key ? 'active' : ''}" aria-pressed="${segment === key}" data-m-profile-seg="${key}">${label}</button>`)
+        .join('')}
+    </div>
+    ${body}
+    <div class="m-actions-stack">
+      <button class="m-btn m-btn-primary" type="button" data-m-go="report">Open growth report →</button>
+      <button class="m-btn" type="button" data-m-action="retake-mobile">Retake assessment</button>
+    </div>`;
+  const sel = $('#m-profile-report');
+  if (sel) sel.value = state.selectedReportId;
+}
+
+function mobileReportPaperHtml(report, previous, comparison) {
+  const compRows = report.orderedScores
+    .map(
+      (item) => `<div class="report-competency-row"><span class="report-comp-name">${esc(item.label)}</span><div class="confidence-bar"><div class="confidence-fill ${scoreBand(item.score)}" style="width:${item.score}%"></div></div><span class="report-comp-score">${item.score}</span></div>`
+    )
+    .join('');
+  return `<div class="report-paper mobile-report-paper">
+    <div class="report-top">
+      <div class="report-brand"><span class="report-mark">◭</span> Prism Assessment</div>
+      <div class="report-meta">Growth Report · ${esc(report.id)}<br>${esc(formatDate(report.completedAt))}</div>
+    </div>
+    <div class="report-title-row">
+      <div>
+        <div class="eyebrow">Personalized growth report</div>
+        <h3>${esc(report.profileLabel)}</h3>
+        <p class="report-subtitle">${esc(report.participant || DEMO_USER.name)} · ${esc(report.assessmentTitle)}${comparison ? ` · ${comparison.overallDelta >= 0 ? '+' : ''}${comparison.overallDelta} vs previous` : ''}</p>
+      </div>
+      ${overallRing(report.overall, 'small')}
+    </div>
+    <section class="report-section">
+      <h4>Executive summary</h4>
+      <p>${esc(report.summary)}</p>
+      <p>${esc(report.coachNote)}</p>
+    </section>
+    <section class="report-section report-two-col">
+      <div><h4>Strengths</h4><ul class="report-list strengths">${report.strengths.map((item) => `<li><strong>${esc(item.label)}</strong> — ${esc(item.score)}/100</li>`).join('')}</ul></div>
+      <div><h4>Development areas</h4><ul class="report-list growth">${report.developmentAreas.map((item) => `<li><strong>${esc(item.label)}</strong> — ${esc(item.score)}/100</li>`).join('')}</ul></div>
+    </section>
+    <section class="report-section"><h4>Competency snapshot</h4><div class="report-competency-list">${compRows}</div></section>
+    <section class="report-section"><h4>Recommended actions</h4>
+      <div class="recommendation-list">${report.recommendations
+        .map(
+          (rec, index) => `<div class="recommendation-card"><div class="recommendation-head"><span class="recommendation-num">0${index + 1}</span><span class="pill pill-accent">${esc(rec.competencyLabel)}</span><span class="pill pill-neutral">${esc(rec.timeframe)}</span></div><h5>${esc(rec.title)}</h5><p><strong>Why it matters:</strong> ${esc(rec.why)}</p><p><strong>Action:</strong> ${esc(rec.action)}</p><p class="recommendation-practice"><strong>Practice:</strong> ${esc(rec.practice)}</p></div>`
+        )
+        .join('')}</div>
+    </section>
+    <section class="report-section"><h4>Practices from the Collective Intelligence</h4>
+      <div class="report-insight-list">${report.insights
+        .map(
+          (insight) => `<div class="report-insight"><div class="report-insight-head"><span class="pill pill-neutral">${esc(COMPETENCY_MAP[insight.category]?.label || insight.category)}</span>${statusPill(insight.status)}</div><strong>${esc(insight.title)}</strong><p>${esc(insight.summary)}</p><p class="report-tip"><strong>Try this:</strong> ${esc(insight.tip)}</p><span class="report-source">${esc(insight.source)}</span></div>`
+        )
+        .join('')}</div>
+    </section>
+    <footer class="report-footer"><p><strong>About this report:</strong> Illustrative demo artifact generated from deterministic fixtures; simulated analysis, not a clinical or psychometric assessment. Snapshot ${esc(report.id)} is immutable.</p></footer>
+  </div>`;
+}
+
+function renderMobileReport() {
+  const el = $('#m-report');
+  if (!el) return;
+  const report = engine.getReport(state.selectedReportId);
+  const previous = engine.getPreviousReport(report.id);
+  const comparison = compareReports(report, previous);
+  el.innerHTML = `
+    <div class="m-screen-head mobile-report-head">
+      <div class="m-eyebrow">Growth report</div>
+      <h1 class="m-title">Your growth report</h1>
+    </div>
+    <div class="m-report-tools">
+      <label class="m-field-label" for="m-report-select">Report</label>
+      <select class="m-select" id="m-report-select" data-m-report-select>${reportSelectOptionsHtml()}</select>
+      <button class="m-btn m-btn-primary" type="button" data-m-print>Print / Save PDF</button>
+    </div>
+    ${mobileReportPaperHtml(report, previous, comparison)}`;
+  const sel = $('#m-report-select');
+  if (sel) sel.value = state.selectedReportId;
+}
+
+function renderMobileInsightCards() {
+  const latest = engine.getLatestReport();
+  const focusKeys = new Set(latest.developmentAreas.map((item) => item.key));
+  const q = state.insightSearch.trim().toLowerCase();
+  const filtered = INSIGHTS.filter((item) => {
+    if (state.insightCategory !== 'all' && item.category !== state.insightCategory) return false;
+    if (state.insightStatus !== 'all' && item.status !== state.insightStatus) return false;
+    if (!q) return true;
+    return [item.title, item.summary, item.tip, item.source].some((value) => String(value || '').toLowerCase().includes(q));
+  });
+  const count = $('#m-insights-count');
+  if (count) count.textContent = `${filtered.length} of ${INSIGHTS.length} practices`;
+  const grid = $('#m-insights-grid');
+  if (!grid) return;
+  grid.innerHTML = filtered.length
+    ? filtered
+        .map(
+          (insight) => `<article class="m-insight-card ${focusKeys.has(insight.category) ? 'focus-match' : ''}">
+          <div class="m-insight-top"><span class="pill pill-accent">${esc(COMPETENCY_MAP[insight.category]?.label || insight.category)}</span>${statusPill(insight.status)}</div>
+          ${focusKeys.has(insight.category) ? '<span class="focus-badge">Supports your focus area</span>' : ''}
+          <h3>${esc(insight.title)}</h3>
+          <p>${esc(insight.summary)}</p>
+          <div class="insight-tip"><strong>Try this</strong><span>${esc(insight.tip)}</span></div>
+          <div class="insight-card-foot"><span>${esc(insight.source)}</span><span>${esc(formatDate(insight.date))}</span></div>
+        </article>`
+        )
+        .join('')
+    : '<div class="m-card"><div class="empty-state">No practices match the current search and filters.</div></div>';
+}
+
+function renderMobileInsights() {
+  const el = $('#m-insights');
+  if (!el) return;
+  const categories = [{ key: 'all', label: 'All' }, ...COMPETENCIES.map((c) => ({ key: c.key, label: c.short }))];
+  el.innerHTML = `
+    ${mobileScreenHead('Collective intelligence', 'Shared practices.', 'Anonymized, moderated insights from participants.')}
+    <div class="m-observatory">
+      <div><strong>${INSIGHTS.length}</strong><span>practices from ${COMPETENCIES.length} competency areas</span></div>
+      <div class="m-mono">${
+        ['approved', 'reviewed', 'pending'].map((s) => `${INSIGHTS.filter((i) => i.status === s).length} ${STATUS_LABELS[s].toLowerCase()}`).join(' · ')
+      }</div>
+    </div>
+    <div class="m-search-row">
+      <input class="m-input" type="search" placeholder="Search practices…" value="${esc(state.insightSearch)}" data-m-insight-search aria-label="Search practices" />
+      <select class="m-select" data-m-insight-status aria-label="Moderation state">
+        <option value="all">All states</option>
+        <option value="approved">Approved</option>
+        <option value="reviewed">Reviewed</option>
+        <option value="pending">Pending</option>
+      </select>
+    </div>
+    <div class="m-chips" role="group" aria-label="Competency filter">
+      ${categories
+        .map((c) => `<button type="button" class="m-chip ${state.insightCategory === c.key ? 'active' : ''}" data-m-insight-chip="${esc(c.key)}">${esc(c.label)}</button>`)
+        .join('')}
+    </div>
+    <div class="m-mono" id="m-insights-count"></div>
+    <div class="m-insights-grid" id="m-insights-grid"></div>`;
+  const statusSel = el.querySelector('[data-m-insight-status]');
+  if (statusSel) statusSel.value = state.insightStatus;
+  renderMobileInsightCards();
+}
+
+function renderMobile() {
+  if (!isMobileApp()) return;
+  const tab = state.mobileTab || 'development';
+  $$('#mobile-content .mobile-screen').forEach((section) => {
+    section.classList.toggle('active', section.id === `m-${tab}`);
+  });
+  const kicker = $('#mobile-screen-kicker');
+  if (kicker) {
+    kicker.textContent = {
+      development: 'Human Capability Atlas',
+      profile: 'Competency profile',
+      report: 'Growth report',
+      insights: 'Collective intelligence',
+    }[tab] || 'Human Capability Atlas';
+  }
+  if (tab === 'development') renderMobileDevelopment();
+  if (tab === 'profile') renderMobileProfile();
+  if (tab === 'report') renderMobileReport();
+  if (tab === 'insights') renderMobileInsights();
+  $$('#mobile-dock .mobile-dock-btn').forEach((btn) => {
+    const active = btn.dataset.mobileTab === tab;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  const content = $('#mobile-content');
+  if (content) content.scrollTop = 0;
+}
+
+function openMobileAssessment() {
+  state.mobileAssessmentOpen = true;
+  document.body.classList.add('assessment-active');
+  renderMobileAssessment();
+}
+
+function closeMobileAssessment() {
+  state.mobileAssessmentOpen = false;
+  document.body.classList.remove('assessment-active');
+  renderMobile();
+}
+
+function startMobileAssessmentFresh() {
+  state.answers = {};
+  state.currentIndex = 0;
+  state.assessmentStarted = true;
+  state.mobileAssessmentOpen = true;
+  document.body.classList.add('assessment-active');
+  renderMobileAssessment();
+}
+
+function renderMobileAssessment() {
+  const root = $('#mobile-assessment');
+  if (!root) return;
+  if (!state.mobileAssessmentOpen) {
+    root.innerHTML = '';
+    return;
+  }
+
+  if (!state.assessmentStarted) {
+    const draft = answeredCount();
+    root.innerHTML = `
+      <div class="ma-header">
+        <button class="ma-header-btn" type="button" data-m-a="close">← Back</button>
+        <span class="ma-header-title">Assessment</span>
+        <span class="ma-header-spacer"></span>
+      </div>
+      <div class="ma-content">
+        <div class="ma-eyebrow">Development assessment</div>
+        <h1 class="ma-title">Discover your capabilities.</h1>
+        <p class="ma-lead">A structured reflection across six professional competencies.</p>
+        <div class="ma-meta-grid">
+          <div><strong>${QUESTIONS.length}</strong><span>Questions</span></div>
+          <div><strong>${ASSESSMENT.minutes} min</strong><span>Estimated</span></div>
+        </div>
+        <div class="ma-explore">
+          <div class="ma-label">What you’ll explore</div>
+          <div class="ma-chips">
+            ${COMPETENCIES.slice(0, 4).map((c) => `<span>${esc(c.short)}</span>`).join('')}
+            <span>+2 more</span>
+          </div>
+        </div>
+        <p class="ma-note">Your progress is saved in this browser session only. Illustrative assessment — not a clinical or psychometric instrument.</p>
+        ${draft ? `<button class="ma-link-btn" type="button" data-m-a="restart">Start over</button>` : ''}
+      </div>
+      <div class="ma-footer ma-footer-single">
+        <button class="ma-primary" type="button" data-m-a="${draft ? 'resume' : 'start'}">${draft ? `Continue assessment (${draft}/${QUESTIONS.length})` : 'Start assessment →'}</button>
+      </div>`;
+    return;
+  }
+
+  const question = QUESTIONS[state.currentIndex];
+  const total = QUESTIONS.length;
+  const currentAnswer = state.answers[question.id];
+  const answered = isAnswered(question, currentAnswer);
+  const progress = Math.round(((state.currentIndex + (answered ? 1 : 0)) / total) * 100);
+
+  let inputHtml = '';
+  if (question.type === 'multiple-choice' || question.type === 'situational') {
+    inputHtml = `<div class="ma-options" role="group" aria-label="Answer options">
+      ${question.options
+        .map(
+          (option, index) => `<button type="button" class="ma-option ${Number(currentAnswer) === index ? 'selected' : ''}" data-m-option="${index}" aria-pressed="${Number(currentAnswer) === index}">
+            <span class="ma-option-letter">${String.fromCharCode(65 + index)}</span>
+            <span>${esc(option.text)}</span>
+          </button>`
+        )
+        .join('')}
+    </div>`;
+  } else if (question.type === 'rating-scale') {
+    inputHtml = `<div class="ma-scale" role="group" aria-label="Rating scale">
+      ${[1, 2, 3, 4, 5]
+        .map(
+          (value) => `<button type="button" class="ma-scale-btn ${Number(currentAnswer) === value ? 'selected' : ''}" data-m-scale="${value}" aria-pressed="${Number(currentAnswer) === value}">
+            <span class="ma-scale-num">${value}</span>
+            <span class="ma-scale-label">${esc(question.scaleLabels?.[value - 1] || value)}</span>
+          </button>`
+        )
+        .join('')}
+    </div>`;
+  } else {
+    inputHtml = `<textarea class="ma-textarea" id="ma-textarea" rows="6" maxlength="700" placeholder="${esc(question.placeholder || 'Write your response…')}" aria-label="Your response">${esc(currentAnswer || '')}</textarea>
+      <div class="ma-textarea-tools">
+        <button type="button" class="ma-link-btn" data-m-a="sample">Use sample response</button>
+        <span class="ma-note">Suggested length: 2–4 sentences</span>
+      </div>`;
+  }
+
+  root.innerHTML = `
+    <div class="ma-header">
+      <button class="ma-header-btn" type="button" data-m-a="exit">← Exit</button>
+      <span class="ma-header-title">Question ${state.currentIndex + 1} of ${total}</span>
+      <span class="ma-percent">${progress}%</span>
+    </div>
+    <div class="ma-content" id="ma-content">
+      <div class="ma-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><div style="width:${progress}%"></div></div>
+      <div class="ma-question-meta">
+        <span class="pill pill-accent">${esc(COMPETENCY_MAP[question.competency]?.label || question.competency)}</span>
+        <span class="pill pill-neutral">${esc(ASSESSMENT_TYPES[question.type])}</span>
+      </div>
+      ${question.scenario ? `<div class="ma-scenario"><span>Scenario</span><p>${esc(question.scenario)}</p></div>` : ''}
+      <h1 class="ma-question">${esc(question.prompt)}</h1>
+      ${inputHtml}
+      <div class="ma-saved" id="ma-saved">${answered ? '✓ Response saved in this session' : question.type === 'open-text' ? 'Write at least a sentence to continue' : 'Choose an option to continue'}</div>
+    </div>
+    <div class="ma-footer">
+      <button class="ma-secondary" type="button" data-m-a="back" ${state.currentIndex === 0 ? 'disabled' : ''}>Back</button>
+      <button class="ma-primary" type="button" data-m-a="next" id="ma-next" ${answered ? '' : 'disabled'}>${state.currentIndex === total - 1 ? 'Generate my profile' : 'Next →'}</button>
+    </div>`;
+
+  const textarea = $('#ma-textarea');
+  if (textarea) {
+    textarea.addEventListener('input', () => {
+      state.answers[question.id] = textarea.value;
+      const ok = isAnswered(question, textarea.value);
+      const next = $('#ma-next');
+      if (next) next.disabled = !ok;
+      const saved = $('#ma-saved');
+      if (saved) saved.textContent = ok ? '✓ Response saved in this session' : 'Write at least a sentence to continue';
+    });
+  }
+}
+
 /* ---------------- Events & init ---------------- */
 
 function resetDemo() {
@@ -859,6 +1321,10 @@ function resetDemo() {
   state.insightCategory = 'all';
   state.insightStatus = 'all';
   state.insightSearch = '';
+  state.mobileTab = 'development';
+  state.mobileProfileSegment = 'overview';
+  state.mobileAssessmentOpen = false;
+  document.body.classList.remove('assessment-active');
   const search = $('#insight-search');
   if (search) search.value = '';
   goto('development');
@@ -868,11 +1334,12 @@ function resetDemo() {
 
 function renderAll() {
   renderSideAssessments();
-  if (state.tab === 'development') renderDevelopment();
-  if (state.tab === 'assessment') renderAssessment();
-  if (state.tab === 'profile') renderProfile();
-  if (state.tab === 'report') renderReport();
-  if (state.tab === 'insights') renderInsights();
+  if (isMobileApp()) {
+    if (state.mobileAssessmentOpen) renderMobileAssessment();
+    else renderMobile();
+    return;
+  }
+  renderDesktopTab(state.tab);
 }
 
 function bindEvents() {
@@ -891,6 +1358,137 @@ function bindEvents() {
   }
   const closeBtn = $('#btn-mobile-menu-close');
   if (closeBtn) closeBtn.addEventListener('click', closeMobileMenu);
+
+  const mobileReset = $('#btn-mobile-reset');
+  if (mobileReset) mobileReset.addEventListener('click', resetDemo);
+
+  $('#mobile-app').addEventListener('click', (event) => {
+    const target = event.target.closest('button, [data-m-insight-chip]');
+    if (!target) return;
+    const dockTab = target.closest('[data-mobile-tab]');
+    if (dockTab) {
+      const tab = dockTab.dataset.mobileTab;
+      if (tab === 'assessment') openMobileAssessment();
+      else {
+        state.mobileTab = tab;
+        state.tab = tab;
+        renderMobile();
+      }
+      return;
+    }
+    const go = target.closest('[data-m-go]');
+    if (go) {
+      const dest = go.dataset.mGo;
+      if (dest === 'assessment') openMobileAssessment();
+      else {
+        state.mobileTab = dest;
+        state.tab = dest;
+        renderMobile();
+      }
+      return;
+    }
+    const seg = target.closest('[data-m-profile-seg]');
+    if (seg) {
+      state.mobileProfileSegment = seg.dataset.mProfileSeg;
+      renderMobileProfile();
+      return;
+    }
+    const chip = target.closest('[data-m-insight-chip]');
+    if (chip) {
+      state.insightCategory = chip.dataset.mInsightChip;
+      renderMobileInsights();
+      return;
+    }
+    if (target.closest('[data-m-print]')) {
+      document.body.classList.add('mobile-print');
+      window.print();
+      document.body.classList.remove('mobile-print');
+      return;
+    }
+    if (target.closest('[data-m-action="retake-mobile"]')) {
+      startMobileAssessmentFresh();
+      return;
+    }
+  });
+
+  $('#mobile-app').addEventListener('change', (event) => {
+    const target = event.target;
+    if (target.matches('[data-m-report-select]')) {
+      state.selectedReportId = target.value;
+      renderMobile();
+      return;
+    }
+    if (target.matches('[data-m-insight-status]')) {
+      state.insightStatus = target.value;
+      renderMobileInsightCards();
+    }
+  });
+
+  $('#mobile-app').addEventListener('input', (event) => {
+    const target = event.target;
+    if (target.matches('[data-m-insight-search]')) {
+      state.insightSearch = target.value;
+      renderMobileInsightCards();
+    }
+  });
+
+  $('#mobile-assessment').addEventListener('click', (event) => {
+    const target = event.target.closest('button');
+    if (!target) return;
+    if (target.dataset.mOption != null) {
+      state.answers[QUESTIONS[state.currentIndex].id] = Number(target.dataset.mOption);
+      renderMobileAssessment();
+      return;
+    }
+    if (target.dataset.mScale != null) {
+      state.answers[QUESTIONS[state.currentIndex].id] = Number(target.dataset.mScale);
+      renderMobileAssessment();
+      return;
+    }
+    const action = target.dataset.mA;
+    if (action === 'close' || action === 'exit') {
+      closeMobileAssessment();
+      return;
+    }
+    if (action === 'start' || action === 'resume') {
+      state.assessmentStarted = true;
+      renderMobileAssessment();
+      return;
+    }
+    if (action === 'restart') {
+      startMobileAssessmentFresh();
+      return;
+    }
+    if (action === 'sample') {
+      const question = QUESTIONS[state.currentIndex];
+      state.answers[question.id] = question.sampleAnswer || '';
+      renderMobileAssessment();
+      return;
+    }
+    if (action === 'back') {
+      if (state.currentIndex > 0) state.currentIndex -= 1;
+      renderMobileAssessment();
+      return;
+    }
+    if (action === 'next') {
+      const question = QUESTIONS[state.currentIndex];
+      if (!isAnswered(question, state.answers[question.id])) return;
+      if (state.currentIndex === QUESTIONS.length - 1) submitAssessment();
+      else {
+        state.currentIndex += 1;
+        renderMobileAssessment();
+      }
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (isMobileApp()) {
+      if (state.mobileAssessmentOpen) renderMobileAssessment();
+      else renderMobile();
+    } else if (state.tab !== 'assessment') {
+      renderDesktopTab(state.tab);
+    }
+  });
   window.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') closeMobileMenu();
   });
@@ -974,6 +1572,7 @@ function bindEvents() {
   });
   window.addEventListener('afterprint', () => {
     document.body.classList.remove('printing-report');
+    document.body.classList.remove('mobile-print');
   });
 }
 
