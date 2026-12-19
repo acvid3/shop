@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LeadFlow AI — Lead Enrichment & Routing Demo</title>
+    <meta
+      name="description"
+      content="Interactive demo of a B2B lead enrichment, scoring and sales routing pipeline: validation, company enrichment, explainable scoring, routing and CRM sync."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23071719'/%3E%3Cpath d='M4 17 9 10l4 4 3-5 4 6' fill='none' stroke='%2300D6B5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='19' cy='6' r='2' fill='%2335F0CF'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="styles.css?v=1.3.0" />
+  </head>
+  <body>
+    <div class="bg-decor" aria-hidden="true"><span class="bg-grid"></span><span class="bg-wave w1"></span><span class="bg-wave w2"></span></div>
+
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+            <path d="M4 17.5 9 9l4 5 3-4 4 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="18.5" cy="5.5" r="2.1" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">LeadFlow AI</div>
+          <div class="brand-sub">Lead enrichment, scoring & routing · interactive demo</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span class="pill pill-sim" id="global-mode-pill"><span class="pill-full">Interactive demo · simulated services</span><span class="pill-short">Demo · simulated</span></span>
+        <button class="btn btn-ghost btn-small" id="btn-reset" title="Reset demo state and rules" aria-label="Reset session">
+          <span class="reset-text">Reset session</span>
+          <svg class="reset-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <nav class="tablet-nav" id="tablet-nav" aria-label="Tablet sections">
+      <div class="tablet-nav-inner">
+        <button class="tablet-nav-btn active" data-tab="command" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+          <span>Command</span>
+        </button>
+        <button class="tablet-nav-btn" data-tab="inbox" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16v12H4V6Zm0 8h5l1.5 2h3L15 14h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span>Inbox</span>
+        </button>
+        <button class="tablet-nav-btn" data-tab="intelligence" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Lead</span>
+        </button>
+        <button class="tablet-nav-btn" data-tab="rules" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h10M5 12h14M5 17h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
+          <span>Rules</span>
+        </button>
+        <button class="tablet-nav-btn" data-tab="monitor" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.5 9 9l4 5 3-4 4 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20.5h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <span>Monitor</span>
+        </button>
+      </div>
+    </nav>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <nav class="nav" id="main-nav" aria-label="Demo sections">
+          <button class="nav-btn active" data-tab="command"><span class="nav-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg></span>Command Center</button>
+          <button class="nav-btn" data-tab="inbox"><span class="nav-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 6h16v12H4V6Zm0 8h5l1.5 2h3L15 14h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span>Lead Inbox</button>
+          <button class="nav-btn" data-tab="intelligence"><span class="nav-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>Lead Intelligence</button>
+          <button class="nav-btn" data-tab="rules"><span class="nav-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M5 7h10M5 12h14M5 17h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg></span>Rules & Routing</button>
+          <button class="nav-btn" data-tab="monitor"><span class="nav-ico" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none"><path d="M4 17.5 9 9l4 5 3-4 4 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20.5h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>Automation Monitor</button>
+        </nav>
+
+        <div class="side-card">
+          <div class="side-card-title">Demo scenarios</div>
+          <ul class="side-list" id="side-scenarios"></ul>
+        </div>
+        <div class="side-card subtle">
+          <div class="side-card-title">Zero cost by default</div>
+          <p>All enrichment, email checks, scoring, routing and CRM steps use deterministic local fixtures — no API keys, no external calls.</p>
+        </div>
+        <div class="side-card subtle">
+          <div class="side-card-title">Scope</div>
+          <p>Interactive workflow demo. Clearbit, Hunter, Slack and HubSpot are simulated; production integrations are a separate implementation scope.</p>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- COMMAND CENTER -->
+        <section id="tab-command" class="tab active" aria-labelledby="command-title">
+          <div class="hero">
+            <div class="eyebrow">Sales intelligence console</div>
+            <h1 id="command-title">Turn raw form submissions into qualified sales opportunities.</h1>
+            <p>LeadFlow AI validates every inquiry, enriches company data, calculates an explainable lead score and routes it to the right sales destination — without duplicate CRM records.</p>
+            <div class="hero-actions">
+              <button class="btn btn-primary" data-goto="inbox">Explore lead inbox</button>
+              <button class="btn" data-goto="intelligence">View lead intelligence</button>
+              <button class="btn btn-ghost" data-goto="rules">Rules & routing</button>
+            </div>
+            <div class="hero-flow" aria-label="Lead processing overview">
+              <div class="flow-card">
+                <span class="flow-step">01 · CAPTURE</span>
+                <span class="flow-title">Form intake</span>
+                <span class="flow-sub">webhook · validate · filter</span>
+              </div>
+              <div class="flow-card accent">
+                <span class="flow-step">02 · QUALIFY</span>
+                <span class="flow-title">Enrich + score</span>
+                <span class="flow-sub">Clearbit · Hunter · rules</span>
+              </div>
+              <div class="flow-card ok">
+                <span class="flow-step">03 · ROUTE</span>
+                <span class="flow-title">Route + CRM sync</span>
+                <span class="flow-sub">AE · inbound · nurture · HubSpot</span>
+              </div>
+            </div>
+            <div class="hero-tags">
+              <span class="tag">Explainable scoring</span>
+              <span class="tag">Duplicate protection</span>
+              <span class="tag">Editable rules</span>
+              <span class="tag">Retry handling</span>
+              <span class="tag">JSON event log</span>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="command-stats"></div>
+          <div class="mini-metrics" id="command-mini"></div>
+
+          <div class="panel" style="margin-bottom: 18px">
+            <div class="panel-head">
+              <div class="panel-title">Recent leads</div>
+              <button class="btn btn-ghost btn-small" data-goto="inbox">Open lead inbox</button>
+            </div>
+            <div class="panel-body flush">
+              <div class="table-wrap desktop-only">
+                <table class="table" id="command-leads"></table>
+              </div>
+              <div class="mobile-list mobile-only" id="command-leads-mobile"></div>
+            </div>
+          </div>
+
+          <div class="section-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">Try a scenario</div>
+                <span class="panel-sub">No keys required</span>
+              </div>
+              <div class="panel-body">
+                <div class="scenario-strip" id="overview-scenarios"></div>
+                <p class="muted-note" style="margin: 12px 0 0">Each scenario runs the same deterministic workflow: form intake, validation, enrichment, email verification, duplicate check, scoring, routing and CRM sync.</p>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Routing distribution</div>
+                  <span class="panel-sub">Session + fixtures</span>
+                </div>
+                <div class="panel-body" id="routing-distribution"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Workflow architecture</div>
+                  <span class="panel-sub">Production scope</span>
+                </div>
+                <div class="panel-body">
+                  <div class="arch-grid" style="grid-template-columns: repeat(2, minmax(0, 1fr))" id="architecture-grid"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LEAD INBOX / INTERACTIVE DEMO -->
+        <section id="tab-inbox" class="tab" aria-labelledby="inbox-title">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Interactive demo</div>
+              <h2 class="page-title" id="inbox-title">Lead Inbox & Pipeline</h2>
+              <p class="page-desc">Pick a scenario, watch validation, enrichment, scoring and routing run step by step, or filter the full lead inbox.</p>
+            </div>
+            <span class="pill pill-sim">Simulated services</span>
+          </div>
+
+          <div class="demo-grid">
+            <div class="stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Select a scenario</div>
+                  <span class="panel-sub">6 deterministic fixtures</span>
+                </div>
+                <div class="panel-body">
+                  <div class="scenario-strip" id="inbox-scenarios"></div>
+                  <div class="pipeline-mini">
+                    <span class="pipeline-mini-dot"></span>
+                    <span class="pipeline-mini-text">8 stages · validate → enrich → score → route → CRM</span>
+                    <span class="pipeline-mini-status" id="scenario-pipeline-status">Ready</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel doc-panel intake-panel" id="inbox-intake-panel">
+                <div class="panel-head">
+                  <div class="panel-title">Incoming submission</div>
+                  <div class="doc-head-actions">
+                    <span class="pill pill-neutral" id="intake-source-badge">Demo request</span>
+                    <button class="btn btn-ghost btn-small doc-toggle" id="btn-toggle-intake" type="button">Hide</button>
+                  </div>
+                </div>
+                <div class="panel-body">
+                  <div id="inbox-intake-body"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel pipeline-panel" id="pipeline-panel">
+                <div class="panel-head">
+                  <div class="panel-title">Processing pipeline</div>
+                  <div style="display: flex; align-items: center; gap: 8px">
+                    <span class="pill pill-neutral" id="pipeline-status">Ready</span>
+                    <span class="panel-sub mono" id="pipeline-elapsed">—</span>
+                  </div>
+                </div>
+                <div style="padding: 0 18px"><div class="progress-track" id="pipeline-progress-track" role="progressbar" aria-label="Pipeline progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar" id="pipeline-progress"></div></div></div>
+                <ol class="stage-list" id="pipeline-stages"></ol>
+                <div class="stages-toggle-row"><button class="btn btn-ghost btn-small" id="btn-toggle-stages" type="button">View all stages</button></div>
+
+                <div class="result-panel" id="leadflow-result" aria-live="polite">
+                  <div class="result-title">Decision</div>
+                  <p class="muted-note" style="margin: 6px 0 0">Run the pipeline to see the score, routing destination and CRM result.</p>
+                </div>
+
+                <div class="controls-row">
+                  <button class="btn btn-primary" id="btn-run">Run pipeline</button>
+                  <button class="btn" id="btn-intelligence">Open lead intelligence →</button>
+                  <span class="controls-spacer"></span>
+                  <button class="btn btn-ghost btn-small" id="btn-inbox-rules">Adjust scoring rules</button>
+                </div>
+                <pre class="log-console" id="inbox-log" aria-live="polite"></pre>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" style="margin-top: 18px">
+            <div class="panel-head">
+              <div class="panel-title">Lead inbox</div>
+              <div class="event-filters">
+                <input class="input" id="lead-search" type="search" placeholder="Search name, company, email…" style="width: clamp(160px, 26vw, 260px)" />
+                <select id="lead-filter" class="select" style="width: auto">
+                  <option value="all">All outcomes</option>
+                  <option value="high">High priority</option>
+                  <option value="medium">Medium priority</option>
+                  <option value="low">Low priority</option>
+                  <option value="filtered">Filtered</option>
+                  <option value="rejected">Rejected</option>
+                  <option value="duplicate">Duplicate</option>
+                </select>
+                <span class="panel-sub" id="inbox-count"></span>
+              </div>
+            </div>
+            <div class="panel-body flush">
+              <div class="table-wrap desktop-only">
+                <table class="table">
+                  <thead>
+                    <tr><th>Lead</th><th>Company</th><th>Contact</th><th>Score</th><th>Outcome</th><th>Route</th><th>Submitted (UTC)</th></tr>
+                  </thead>
+                  <tbody id="inbox-leads"></tbody>
+                </table>
+              </div>
+              <div class="mobile-list mobile-only" id="inbox-leads-mobile"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LEAD INTELLIGENCE -->
+        <section id="tab-intelligence" class="tab" aria-labelledby="intelligence-title">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Explainable decisions</div>
+              <h2 class="page-title" id="intelligence-title">Lead Intelligence</h2>
+              <p class="page-desc">Source submission, enrichment signals, score breakdown, routing decision and CRM synchronization for every lead.</p>
+            </div>
+            <div class="job-toolbar">
+              <label class="muted" for="lead-select" style="font-size: 12.5px">Lead</label>
+              <select id="lead-select" class="select" style="width: auto; min-width: 230px"></select>
+            </div>
+          </div>
+
+          <div class="mobile-decision mobile-only" id="lead-mobile-summary"></div>
+
+          <div class="details-grid">
+            <div class="stack">
+              <div class="panel details-doc-panel">
+                <div class="panel-head">
+                  <div class="panel-title">Source submission</div>
+                  <span class="pill pill-neutral" id="intelligence-source-pill">Webflow form</span>
+                </div>
+                <div class="panel-body" id="intelligence-form"></div>
+              </div>
+              <div class="panel panel-validation">
+                <div class="panel-head">
+                  <div class="panel-title">Validation checks</div>
+                  <span class="panel-sub">Clean & filter before enrichment</span>
+                </div>
+                <div class="panel-body" id="intelligence-validation"></div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel panel-fields">
+                <div class="panel-head">
+                  <div class="panel-title">Enrichment & verification</div>
+                  <span class="panel-sub">Clearbit + Hunter (simulated)</span>
+                </div>
+                <div class="panel-body" id="intelligence-enrichment"></div>
+              </div>
+
+              <div class="panel panel-checks">
+                <div class="panel-head">
+                  <div class="panel-title">Score breakdown</div>
+                  <span class="panel-sub">Explainable, rule-based scoring</span>
+                </div>
+                <div class="panel-body" id="intelligence-score"></div>
+              </div>
+
+              <div class="panel panel-routing">
+                <div class="panel-head">
+                  <div class="panel-title">Routing & CRM sync</div>
+                  <span class="panel-sub">Destination + HubSpot action</span>
+                </div>
+                <div class="panel-body" id="intelligence-routing"></div>
+              </div>
+
+              <div class="panel panel-timeline">
+                <div class="panel-head">
+                  <div class="panel-title">Processing timeline</div>
+                  <span class="panel-sub" id="intelligence-timeline-meta"></span>
+                </div>
+                <div class="panel-body">
+                  <ul class="timeline" id="intelligence-timeline"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- RULES & ROUTING -->
+        <section id="tab-rules" class="tab" aria-labelledby="rules-title">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Configurable logic</div>
+              <h2 class="page-title" id="rules-title">Scoring & Routing Rules</h2>
+              <p class="page-desc">Edit scoring weights and thresholds, then recalculate every lead. Sales teams can tune qualification criteria without rebuilding the workflow.</p>
+            </div>
+            <div class="job-toolbar">
+              <button class="btn btn-small" id="btn-recalc" type="button">Recalculate leads</button>
+              <button class="btn btn-ghost btn-small" id="btn-reset-rules" type="button">Reset rules</button>
+            </div>
+          </div>
+
+          <div class="details-grid">
+            <div class="stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Scoring weights</div>
+                  <span class="panel-sub">Points added to lead score</span>
+                </div>
+                <div class="panel-body" id="rules-form"></div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Routing thresholds</div>
+                  <span class="panel-sub">High / Medium / Low bands</span>
+                </div>
+                <div class="panel-body" id="rules-threshold-form"></div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Destination mapping</div>
+                  <span class="panel-sub">Where each band goes</span>
+                </div>
+                <div class="panel-body">
+                  <div class="route-map" id="rules-destinations"></div>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Recalculation preview</div>
+                  <span class="panel-sub" id="rules-preview-meta"></span>
+                </div>
+                <div class="panel-body" id="rules-preview"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- AUTOMATION MONITOR -->
+        <section id="tab-monitor" class="tab" aria-labelledby="monitor-title">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Operations & reliability</div>
+              <h2 class="page-title" id="monitor-title">Automation Monitor</h2>
+              <p class="page-desc">Structured execution log, retry recovery, duplicate detection and CRM synchronization status.</p>
+            </div>
+          </div>
+
+          <div class="stats-grid" id="monitor-stats"></div>
+
+          <div class="monitor-grid">
+            <div class="panel">
+              <div class="panel-head">
+                <div class="panel-title">Event log</div>
+                <div class="event-filters">
+                  <select id="monitor-filter" class="select" style="width: auto">
+                    <option value="all">All levels</option>
+                    <option value="error">Errors</option>
+                    <option value="warn">Warnings</option>
+                    <option value="ok">Success</option>
+                  </select>
+                  <span class="panel-sub" id="monitor-count"></span>
+                </div>
+              </div>
+              <div class="panel-body flush">
+                <div class="table-wrap desktop-only">
+                  <table class="table">
+                    <thead><tr><th>Time (UTC)</th><th>Lead</th><th>Event</th><th>Message</th></tr></thead>
+                    <tbody id="monitor-events"></tbody>
+                  </table>
+                </div>
+                <div class="mobile-event-feed mobile-only" id="monitor-events-mobile"></div>
+                <div class="monitor-more-row" id="monitor-more-row"></div>
+              </div>
+            </div>
+
+            <div class="stack">
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Duplicate protection</div>
+                  <span class="panel-sub">Normalized email matching</span>
+                </div>
+                <div class="panel-body">
+                  <div class="form-grid" style="grid-template-columns: 1fr">
+                    <div class="field">
+                      <label for="monitor-lead-select">Lead to replay</label>
+                      <select id="monitor-lead-select" class="select"></select>
+                    </div>
+                  </div>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0">
+                    <button class="btn btn-primary btn-small" id="monitor-btn-run" type="button">Run selected lead</button>
+                  </div>
+                  <ol class="chain" id="dedup-chain">
+                    <li><span class="chain-type">Submission received</span>Normalize email and trim form values.</li>
+                    <li><span class="chain-type">Match existing contact</span>Lookup HubSpot contact/company by normalized email.</li>
+                    <li class="warn"><span class="chain-type">Duplicate detected</span>Existing record found — creation is skipped.</li>
+                    <li class="ok"><span class="chain-type">Update existing CRM record</span>Contact and company are updated, no duplicate is created.</li>
+                  </ol>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head">
+                  <div class="panel-title">Error handling</div>
+                  <span class="panel-sub">Retry & rate limits</span>
+                </div>
+                <div class="panel-body">
+                  <p class="muted-note" style="margin-top: 0">
+                    Enrichment and email-verification API outages are retried using the stored form payload — no user re-submission.
+                    After retries are exhausted the lead falls back to a manual queue instead of failing silently.
+                  </p>
+                  <div class="divider"></div>
+                  <p class="muted-note" style="margin-bottom: 0">
+                    The public demo keeps all state and events in memory (no database, cookies or persistence) so refreshing the page always returns to a clean state.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="Mobile sections">
+      <button class="bottom-nav-btn active" data-tab="command" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>Command</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="inbox" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 6h16v12H4V6Zm0 8h5l1.5 2h3L15 14h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span>Inbox</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="intelligence" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 18V9m5 9V5m5 13v-7m5 7V8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>Lead</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="rules" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7h10M5 12h14M5 17h8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="17" cy="7" r="2" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="17" r="2" stroke="currentColor" stroke-width="1.7"/></svg>
+        <span>Rules</span>
+      </button>
+      <button class="bottom-nav-btn" data-tab="monitor" type="button">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.5 9 9l4 5 3-4 4 7.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20.5h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>Monitor</span>
+      </button>
+    </nav>
+
+    <div class="mobile-action-bar" id="mobile-action-bar">
+      <div class="mab-progress"><div class="mab-progress-fill" id="mab-progress-fill"></div></div>
+      <div class="mab-body">
+        <div class="mab-info">
+          <span class="mab-scenario" id="mab-scenario">Qualified enterprise lead</span>
+          <span class="mab-status" id="mab-status">Ready</span>
+        </div>
+        <div class="mab-actions">
+          <button class="btn btn-small btn-ghost" id="btn-mobile-replay" type="button" hidden>Details</button>
+          <button class="btn btn-small btn-primary" id="btn-mobile-primary" type="button">Run pipeline</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="notice toast hidden" role="status" aria-live="polite"></div>
+
+    <script type="module" src="js/app.js?v=1.2.0"></script>
+  </body>
+</html>
