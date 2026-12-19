@@ -1,0 +1,986 @@
+import {
+  COMPETENCIES,
+  ASSESSMENTS,
+  ASSESSMENT_ID,
+  QUESTIONS,
+  ASSESSMENT_TYPES,
+  PROFILE_FIXTURES,
+  INSIGHTS,
+  STATUS_LABELS,
+  DEMO_USER,
+} from './data.js';
+import {
+  PrismEngine,
+  scoreAssessment,
+  isAnswered,
+  deriveReport,
+  compareReports,
+  formatDate,
+  scoreBand,
+} from './engine.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const esc = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const COMPETENCY_MAP = Object.fromEntries(COMPETENCIES.map((c) => [c.key, c]));
+const ASSESSMENT = ASSESSMENTS.find((a) => a.id === ASSESSMENT_ID) || ASSESSMENTS[0];
+
+let engine = new PrismEngine();
+let toastTimer = null;
+
+const state = {
+  tab: 'development',
+  selectedReportId: engine.getLatestReport().id,
+  assessmentStarted: false,
+  currentIndex: 0,
+  answers: {},
+  insightCategory: 'all',
+  insightStatus: 'all',
+  insightSearch: '',
+};
+
+function showToast(message, tone = '') {
+  const el = $('#toast');
+  el.className = `notice toast ${tone}`;
+  el.textContent = message;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), 3600);
+}
+
+function closeMobileMenu() {
+  const menu = $('#mobile-menu');
+  const btn = $('#btn-mobile-menu');
+  if (menu) menu.classList.add('hidden');
+  if (btn) {
+    btn.setAttribute('aria-expanded', 'false');
+    btn.innerHTML = 'Menu <span aria-hidden="true">+</span>';
+  }
+}
+
+function goto(tab) {
+  state.tab = tab;
+  closeMobileMenu();
+  document.body.classList.remove('tab-development', 'tab-assessment', 'tab-profile', 'tab-report', 'tab-insights');
+  document.body.classList.add(`tab-${tab}`);
+  $$('#main-nav .nav-btn, #mobile-menu [data-tab]').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
+  $$('.tab').forEach((section) => section.classList.toggle('active', section.id === `tab-${tab}`));
+  if (tab === 'development') renderDevelopment();
+  if (tab === 'assessment') renderAssessment();
+  if (tab === 'profile') renderProfile();
+  if (tab === 'report') renderReport();
+  if (tab === 'insights') renderInsights();
+  window.scrollTo({ top: 0, behavior: 'auto' });
+}
+
+/* ---------------- Radar chart ---------------- */
+
+function radarPoints(scores, radius, cx = 210, cy = 178) {
+  return COMPETENCIES.map((competency, index) => {
+    const score = Math.max(0, Math.min(100, Number(scores?.[competency.key] ?? 0)));
+    const angle = ((index * 60 - 90) * Math.PI) / 180;
+    const r = (radius * score) / 100;
+    return [Number((cx + r * Math.cos(angle)).toFixed(1)), Number((cy + r * Math.sin(angle)).toFixed(1))];
+  });
+}
+
+function radarSvg(scores, previousScores = null) {
+  const cx = 210;
+  const cy = 178;
+  const radius = 112;
+  const rings = [25, 50, 75, 100]
+    .map((level) => {
+      const pts = radarPoints(Object.fromEntries(COMPETENCIES.map((c) => [c.key, level])), radius, cx, cy)
+        .map(([x, y]) => `${x},${y}`)
+        .join(' ');
+      return `<polygon points="${pts}" fill="none" stroke="#D9D5C9" stroke-width="1"/>`;
+    })
+    .join('');
+
+  const axes = COMPETENCIES.map((competency, index) => {
+    const angle = ((index * 60 - 90) * Math.PI) / 180;
+    const x = cx + radius * Math.cos(angle);
+    const y = cy + radius * Math.sin(angle);
+    return `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#D9D5C9" stroke-width="1"/>`;
+  }).join('');
+
+  const labels = COMPETENCIES.map((competency, index) => {
+    const angle = ((index * 60 - 90) * Math.PI) / 180;
+    const r = radius + 34;
+    const x = cx + r * Math.cos(angle);
+    const y = cy + r * Math.sin(angle);
+    const cos = Math.cos(angle);
+    const anchor = Math.abs(cos) < 0.25 ? 'middle' : cos > 0 ? 'start' : 'end';
+    const lines = competency.short.split(' ');
+    const label = lines.length > 1 ? [lines[0], lines.slice(1).join(' ')] : [competency.short];
+    return `<text x="${x.toFixed(1)}" y="${(y - (label.length - 1) * 5).toFixed(1)}" text-anchor="${anchor}" font-family="Inter, sans-serif" font-size="10" font-weight="600" fill="#51544A">${label
+      .map((part, i) => `<tspan x="${x.toFixed(1)}" dy="${i === 0 ? 0 : 12}">${esc(part)}</tspan>`)
+      .join('')}</text>`;
+  }).join('');
+
+  const currentPts = radarPoints(scores, radius, cx, cy);
+  const currentPolygon = currentPts.map(([x, y]) => `${x},${y}`).join(' ');
+  const dots = currentPts
+    .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.4" fill="#C5F05A" stroke="#20231F" stroke-width="1.5"/>`)
+    .join('');
+
+  const previousPolygon = previousScores
+    ? `<polygon points="${radarPoints(previousScores, radius, cx, cy)
+        .map(([x, y]) => `${x},${y}`)
+        .join(' ')}" fill="none" stroke="#788C65" stroke-width="1.5" stroke-dasharray="5 4" opacity="0.95"/>`
+    : '';
+
+  return `<svg class="radar-svg" viewBox="0 0 420 356" role="img" aria-label="Competency radar chart">
+    ${rings}${axes}${labels}${previousPolygon}
+    <polygon points="${currentPolygon}" fill="rgba(32, 35, 31, 0.08)" stroke="#20231F" stroke-width="1.9" stroke-linejoin="round"/>
+    ${dots}
+  </svg>`;
+}
+
+function overallRing(overall, size = 'normal') {
+  const clamped = Math.max(0, Math.min(100, Number(overall) || 0));
+  return `<div class="overall-ring ${size}" style="--score:${clamped}" role="img" aria-label="Overall index: ${esc(overall)} out of 100"><span><strong>${esc(Number(overall).toFixed(1))}</strong><small>/100</small></span></div>`;
+}
+
+function statusPill(status) {
+  return `<span class="pill pill-${esc(status)}">${esc(STATUS_LABELS[status] || status)}</span>`;
+}
+
+function deltaChip(delta, suffix = '') {
+  if (delta == null || Number.isNaN(Number(delta))) return '';
+  const value = Number(delta);
+  const cls = value > 0 ? 'up' : value < 0 ? 'down' : 'flat';
+  const label = `${value > 0 ? '+' : ''}${value}${suffix}`;
+  return `<span class="delta ${cls}">${esc(label)}</span>`;
+}
+
+function bandLabel(score) {
+  const band = scoreBand(score);
+  return band === 'strength' ? 'Strength' : band === 'steady' ? 'Steady' : 'Focus area';
+}
+
+/* ---------------- My Development ---------------- */
+
+function renderSideAssessments() {
+  $('#side-assessments').innerHTML = ASSESSMENTS.map(
+    (item) => `
+      <li>
+        <button type="button" data-assessment="${esc(item.id)}" ${item.status === 'coming-soon' ? 'disabled' : ''}>
+          <span>${esc(item.title)}</span>
+          <span class="pill pill-${item.status === 'available' ? 'available' : 'neutral'}" style="padding:2px 7px;font-size:9.5px">${item.status === 'available' ? 'Active' : 'Soon'}</span>
+        </button>
+      </li>`
+  ).join('');
+  $$('#side-assessments button').forEach((btn) => {
+    if (btn.disabled) return;
+    btn.addEventListener('click', () => goto('assessment'));
+  });
+}
+
+function renderDevelopment() {
+  const latest = engine.getLatestReport();
+  const previous = engine.getPreviousReport(latest.id);
+  const comparison = compareReports(latest, previous);
+  const heroAtlas = $('#hero-atlas');
+  if (heroAtlas) {
+    heroAtlas.innerHTML = `${radarSvg(latest.scores, previous?.scores)}<div class="atlas-score-chip"><span>Overall index</span><strong>${latest.overall.toFixed(1)}</strong></div>`;
+  }
+
+  const stats = [
+    { label: 'Overall index', value: latest.overall.toFixed(1), sub: `${latest.profileLabel} · out of 100`, cls: '' },
+    { label: 'Assessments completed', value: engine.reports.length, sub: 'Immutable report snapshots', cls: '' },
+    { label: 'Top strengths', value: latest.strengths.length, sub: latest.strengths.map((s) => s.label).slice(0, 2).join(' · '), cls: 'stat-positive' },
+    { label: 'Focus areas', value: latest.developmentAreas.length, sub: latest.developmentAreas.map((s) => s.label).slice(0, 2).join(' · '), cls: 'stat-accent' },
+  ];
+  $('#dev-stats').innerHTML = stats
+    .map(
+      (s) => `
+      <div class="stat-card ${s.cls}">
+        <div class="stat-label">${esc(s.label)}</div>
+        <div class="stat-value">${esc(s.value)}</div>
+        <div class="stat-sub">${esc(s.sub)}</div>
+      </div>`
+    )
+    .join('');
+
+  const mini = [
+    ['Change vs previous', comparison ? `${comparison.overallDelta > 0 ? '+' : ''}${comparison.overallDelta}` : 'Baseline'],
+    ['Competencies assessed', COMPETENCIES.length],
+    ['Shared practices', INSIGHTS.length],
+    ['Reports stored', engine.reports.length],
+  ];
+  $('#dev-mini').innerHTML = mini
+    .map(([label, value]) => `<div class="mini-metric"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`)
+    .join('');
+
+  $('#dev-profile-preview').innerHTML = `
+    <div class="dev-profile-grid">
+      <div class="dev-radar">${radarSvg(latest.scores, previous?.scores)}</div>
+      <div class="dev-profile-side">
+        <div class="dev-overall-row">
+          ${overallRing(latest.overall, 'compact')}
+          <div>
+            <div class="profile-label-pill">${esc(latest.profileLabel)}</div>
+            <div class="muted-note">${esc(latest.assessmentTitle)} · ${esc(formatDate(latest.completedAt))}</div>
+          </div>
+        </div>
+        <div class="mini-bars">
+          ${latest.orderedScores
+            .slice()
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 3)
+            .map(
+              (item) => `
+            <div class="mini-bar-row">
+              <div class="mini-bar-head"><span>${esc(item.label)}</span><strong>${item.score}</strong></div>
+              <div class="confidence-bar"><div class="confidence-fill" style="width:${item.score}%"></div></div>
+            </div>`
+            )
+            .join('')}
+        </div>
+        <button class="btn btn-primary" data-goto="profile">Open competency profile</button>
+        <div class="radar-legend"><span class="legend-current">Current</span><span class="legend-previous">Previous</span></div>
+      </div>
+    </div>`;
+
+  $('#dev-assessments').innerHTML = ASSESSMENTS.map((item) => {
+    const available = item.status === 'available';
+    return `
+      <div class="catalog-card ${available ? '' : 'locked'}">
+        <div class="catalog-card-top">
+          <div>
+            <div class="catalog-title">${esc(item.title)}</div>
+            <div class="catalog-meta">${esc(item.minutes)} min · ${COMPETENCIES.length} competencies</div>
+          </div>
+          <span class="pill pill-${available ? 'available' : 'neutral'}">${available ? 'Available' : 'Coming soon'}</span>
+        </div>
+        <p class="catalog-desc">${esc(item.description)}</p>
+        ${
+          available
+            ? `<button class="btn btn-small btn-primary" data-goto="assessment">${Object.keys(state.answers).length ? 'Continue assessment' : 'Start assessment'}</button>`
+            : '<button class="btn btn-small" type="button" disabled>Coming soon</button>'
+        }
+      </div>`;
+  }).join('');
+
+  $('#dev-history').innerHTML = engine.reports
+    .map(
+      (report) => `
+      <button class="history-row" type="button" data-report="${esc(report.id)}">
+        <span class="history-main">
+          <span class="mono history-id">${esc(report.id)}</span>
+          <span class="history-title">${esc(report.assessmentTitle)}</span>
+          <span class="history-date">${esc(formatDate(report.completedAt))}</span>
+        </span>
+        <span class="history-score">${report.overall.toFixed(1)}</span>
+        <span class="pill pill-${report.profileKey === 'high' ? 'approved' : report.profileKey === 'growth' ? 'reviewed' : 'accent'}">${esc(report.profileLabel)}</span>
+      </button>`
+    )
+    .join('');
+  $$('#dev-history [data-report]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.selectedReportId = btn.dataset.report;
+      goto('profile');
+    });
+  });
+
+  const architecture = [
+    ['Configurable question engine', 'Multiple choice, situational, rating-scale and open-text questions mapped to competencies.'],
+    ['Weighted scoring', 'Transparent section and question weights produce section ratings and an overall index.'],
+    ['Personalized reporting', 'Deterministic insight fixtures explain strengths, development areas and practical actions.'],
+    ['Collective intelligence', 'Moderated, anonymized practices are reused in future growth plans.'],
+  ];
+  $('#dev-architecture').innerHTML = architecture
+    .map(
+      ([title, detail], index) => `
+      <div class="arch-step">
+        <div class="arch-num">${String(index + 1).padStart(2, '0')}</div>
+        <div class="arch-title">${esc(title)}</div>
+        <div class="arch-detail">${esc(detail)}</div>
+      </div>`
+    )
+    .join('');
+
+  bindGoto($('#tab-development'));
+}
+
+function bindGoto(root = document) {
+  $$('[data-goto]', root).forEach((btn) => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => goto(btn.dataset.goto));
+  });
+}
+
+/* ---------------- Assessment Studio ---------------- */
+
+function answeredCount() {
+  return QUESTIONS.filter((q) => isAnswered(q, state.answers[q.id])).length;
+}
+
+function renderAssessment() {
+  const container = $('#assessment-content');
+  const statusPill = $('#assessment-status-pill');
+
+  if (!state.assessmentStarted) {
+    const draftCount = answeredCount();
+    statusPill.textContent = draftCount ? `${draftCount}/${QUESTIONS.length} answered` : 'Not started';
+    statusPill.className = `pill ${draftCount ? 'pill-processing' : 'pill-neutral'}`;
+    container.innerHTML = `
+      <div class="assessment-intro">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">${esc(ASSESSMENT.title)}</div>
+            <span class="pill pill-accent">${esc(ASSESSMENT.subtitle)}</span>
+          </div>
+          <div class="panel-body assessment-intro-body">
+            <p class="assessment-lead">${esc(ASSESSMENT.description)}</p>
+            <div class="assessment-meta-row">
+              <span class="meta-chip"><strong>${QUESTIONS.length}</strong> questions</span>
+              <span class="meta-chip"><strong>${ASSESSMENT.minutes} min</strong> reflection</span>
+              <span class="meta-chip"><strong>4</strong> question formats</span>
+              <span class="meta-chip"><strong>${COMPETENCIES.length}</strong> competencies</span>
+            </div>
+            <div class="assessment-formats">
+              ${Object.entries(ASSESSMENT_TYPES)
+                .map(([key, label]) => `<span class="format-pill">${esc(label)}</span>`)
+                .join('')}
+            </div>
+            <div class="competency-chips">
+              ${COMPETENCIES.map((c) => `<span class="competency-chip">${esc(c.label)}</span>`).join('')}
+            </div>
+            <div class="assessment-actions">
+              <button class="btn btn-primary" type="button" data-action="${draftCount ? 'resume' : 'start'}">${draftCount ? `Continue assessment (${draftCount}/${QUESTIONS.length})` : 'Start assessment'}</button>
+              ${draftCount ? '<button class="btn btn-ghost" type="button" data-action="restart">Start over</button>' : ''}
+            </div>
+            <p class="muted-note">This is an illustrative development assessment, not a clinical or psychometric instrument. Responses are kept in memory for this demo session only.</p>
+          </div>
+        </div>
+      </div>`;
+    return;
+  }
+
+  const question = QUESTIONS[state.currentIndex];
+  const total = QUESTIONS.length;
+  const currentAnswer = state.answers[question.id];
+  const answered = isAnswered(question, currentAnswer);
+  const progress = Math.round(((state.currentIndex + (answered ? 1 : 0)) / total) * 100);
+  statusPill.textContent = `Question ${state.currentIndex + 1} of ${total}`;
+  statusPill.className = 'pill pill-processing';
+
+  const dots = QUESTIONS.map((q, index) => {
+    const done = isAnswered(q, state.answers[q.id]);
+    const current = index === state.currentIndex;
+    return `<button type="button" class="q-dot ${current ? 'current' : ''} ${done ? 'done' : ''}" data-action="dot" data-index="${index}" aria-label="Question ${index + 1}${done ? ' answered' : ''}">${index + 1}</button>`;
+  }).join('');
+
+  let inputHtml = '';
+  if (question.type === 'multiple-choice' || question.type === 'situational') {
+    inputHtml = `
+      <div class="option-list" role="group" aria-label="Answer options">
+        ${question.options
+          .map(
+            (option, index) => `
+          <button type="button" class="option-card ${Number(currentAnswer) === index ? 'selected' : ''}" data-action="option" data-option="${index}" aria-pressed="${Number(currentAnswer) === index}">
+            <span class="option-letter">${String.fromCharCode(65 + index)}</span>
+            <span class="option-text">${esc(option.text)}</span>
+          </button>`
+          )
+          .join('')}
+      </div>`;
+  } else if (question.type === 'rating-scale') {
+    inputHtml = `
+      <div class="scale-row" role="group" aria-label="Rating scale">
+        ${[1, 2, 3, 4, 5]
+          .map(
+            (value) => `
+          <button type="button" class="scale-btn ${Number(currentAnswer) === value ? 'selected' : ''}" data-action="scale" data-scale="${value}" aria-pressed="${Number(currentAnswer) === value}">
+            <span class="scale-num">${value}</span>
+            <span class="scale-label">${esc(question.scaleLabels?.[value - 1] || value)}</span>
+          </button>`
+          )
+          .join('')}
+      </div>`;
+  } else {
+    inputHtml = `
+      <div class="open-answer-wrap">
+        <textarea id="assessment-textarea" class="textarea" rows="5" placeholder="${esc(question.placeholder || 'Write your response…')}" maxlength="700" aria-label="Your response">${esc(currentAnswer || '')}</textarea>
+        <div class="open-answer-tools">
+          <button type="button" class="btn btn-ghost btn-small" data-action="sample">Use sample response</button>
+          <span class="muted-note">Suggested length: 2–4 sentences</span>
+        </div>
+      </div>`;
+  }
+
+  container.innerHTML = `
+    <div class="assessment-shell">
+      <div class="panel assessment-panel">
+        <div class="assessment-progress-head">
+          <div>
+            <div class="eyebrow" style="margin-bottom:2px">${esc(ASSESSMENT.title)}</div>
+            <div class="assessment-step-label">Question ${state.currentIndex + 1} of ${total}</div>
+          </div>
+          <div class="assessment-progress-right">
+            <span class="pill pill-accent">${esc(COMPETENCY_MAP[question.competency]?.label || question.competency)}</span>
+            <span class="pill pill-neutral">${esc(ASSESSMENT_TYPES[question.type])}</span>
+          </div>
+        </div>
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><div class="progress-bar" style="width:${progress}%"></div></div>
+        <div class="q-dots" aria-label="Question navigator">${dots}</div>
+        <div class="assessment-question-card">
+          ${question.scenario ? `<div class="scenario-box"><span class="scenario-label">Scenario</span><p>${esc(question.scenario)}</p></div>` : ''}
+          <h3 class="question-prompt">${esc(question.prompt)}</h3>
+          ${inputHtml}
+        </div>
+        <div class="assessment-footer">
+          <button type="button" class="btn" data-action="back" ${state.currentIndex === 0 ? 'disabled' : ''}>← Back</button>
+          <span class="assessment-hint muted-note">${answered ? 'Response saved in this session.' : question.type === 'open-text' ? 'Write at least a sentence to continue.' : 'Choose an option to continue.'}</span>
+          <button type="button" class="btn btn-primary" data-action="next" ${answered ? '' : 'disabled'}>${state.currentIndex === total - 1 ? 'Generate my profile' : 'Next →'}</button>
+        </div>
+      </div>
+    </div>`;
+
+  if (question.type === 'open-text') {
+    const textarea = $('#assessment-textarea');
+    if (textarea) {
+      textarea.addEventListener('input', () => {
+        state.answers[question.id] = textarea.value;
+        updateAssessmentControls();
+      });
+    }
+  }
+}
+
+function updateAssessmentControls() {
+  const question = QUESTIONS[state.currentIndex];
+  const answered = isAnswered(question, state.answers[question.id]);
+  const nextBtn = $('[data-action="next"]');
+  if (nextBtn) nextBtn.disabled = !answered;
+  const hint = $('.assessment-hint');
+  if (hint) hint.textContent = answered ? 'Response saved in this session.' : question.type === 'open-text' ? 'Write at least a sentence to continue.' : 'Choose an option to continue.';
+  const dots = $$('.q-dot');
+  dots.forEach((dot, index) => dot.classList.toggle('done', isAnswered(QUESTIONS[index], state.answers[QUESTIONS[index].id])));
+}
+
+function submitAssessment() {
+  const unanswered = QUESTIONS.findIndex((q) => !isAnswered(q, state.answers[q.id]));
+  if (unanswered >= 0) {
+    state.currentIndex = unanswered;
+    renderAssessment();
+    showToast(`Please answer question ${unanswered + 1} before generating your profile.`, 'notice-warn');
+    return;
+  }
+  const { report } = engine.completeAssessment(state.answers);
+  state.selectedReportId = report.id;
+  state.assessmentStarted = false;
+  state.currentIndex = 0;
+  state.answers = {};
+  goto('profile');
+  showToast('Assessment complete — your competency profile and growth report are ready.');
+}
+
+function startAssessmentFresh() {
+  state.answers = {};
+  state.currentIndex = 0;
+  state.assessmentStarted = true;
+  renderAssessment();
+}
+
+/* ---------------- Competency Profile ---------------- */
+
+function reportOptionsHtml() {
+  return engine.reports
+    .map(
+      (report) =>
+        `<option value="${esc(report.id)}">${esc(report.id)} · ${esc(formatDate(report.completedAt))} · ${report.overall.toFixed(1)}</option>`
+    )
+    .join('');
+}
+
+function syncReportSelects() {
+  ['#profile-report-select', '#report-select'].forEach((selector) => {
+    const select = $(selector);
+    if (!select) return;
+    select.innerHTML = reportOptionsHtml();
+    select.value = state.selectedReportId;
+  });
+}
+
+function renderProfile() {
+  syncReportSelects();
+  const report = engine.getReport(state.selectedReportId);
+  const previous = engine.getPreviousReport(report.id);
+  const comparison = compareReports(report, previous);
+
+  const mobile = $('#profile-mobile-summary');
+  if (mobile) {
+    mobile.className = `mobile-decision mobile-only ${report.profileKey === 'high' ? 'high' : report.profileKey === 'growth' ? 'medium' : 'duplicate'}`;
+    mobile.innerHTML = `
+      <div class="mobile-decision-top">
+        <div>
+          <div class="mobile-decision-label">Overall index</div>
+          <div class="mobile-decision-value">${report.overall.toFixed(1)} / 100</div>
+        </div>
+        <span class="pill pill-accent">${esc(report.profileLabel)}</span>
+      </div>
+      <div class="mobile-decision-meta">${esc(report.assessmentTitle)} · ${esc(formatDate(report.completedAt))}${comparison ? ` · ${comparison.overallDelta > 0 ? '+' : ''}${comparison.overallDelta} vs previous` : ''}</div>`;
+  }
+
+  const competencyRows = report.orderedScores
+    .map((item) => {
+      const delta = comparison?.deltas?.[item.key];
+      const band = scoreBand(item.score);
+      return `
+        <div class="competency-row">
+          <div class="competency-row-head">
+            <div>
+              <div class="competency-row-name">${esc(item.label)}</div>
+              <div class="competency-row-desc">${esc(COMPETENCY_MAP[item.key]?.description || '')}</div>
+            </div>
+            <div class="competency-row-score">
+              <strong>${item.score}</strong>
+              ${comparison ? deltaChip(delta) : ''}
+            </div>
+          </div>
+          <div class="confidence-bar"><div class="confidence-fill ${band}" style="width:${item.score}%"></div></div>
+        </div>`;
+    })
+    .join('');
+
+  const strengthsHtml = report.strengths
+    .map(
+      (item) => `
+      <div class="strength-item">
+        <span class="strength-mark">↗</span>
+        <div>
+          <div class="strength-name">${esc(item.label)} <span class="strength-score">${item.score}</span></div>
+          <div class="strength-detail">${esc(COMPETENCY_MAP[item.key]?.description || '')}</div>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  const developmentHtml = report.developmentAreas
+    .map(
+      (item) => `
+      <div class="strength-item growth">
+        <span class="strength-mark">→</span>
+        <div>
+          <div class="strength-name">${esc(item.label)} <span class="strength-score">${item.score}</span></div>
+          <div class="strength-detail">${esc(COMPETENCY_MAP[item.key]?.description || '')}</div>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  $('#profile-content').innerHTML = `
+    <div class="profile-grid">
+      <div class="panel radar-panel">
+        <div class="panel-head">
+          <div class="panel-title">Competency map</div>
+          <span class="panel-sub">${esc(report.assessmentTitle)} · ${esc(formatDate(report.completedAt))}</span>
+        </div>
+        <div class="panel-body">
+          <div class="profile-overall-row">
+            ${overallRing(report.overall)}
+            <div class="profile-overall-text">
+              <span class="pill pill-accent">${esc(report.profileLabel)}</span>
+              <div class="profile-overall-sub">${comparison ? `${comparison.overallDelta >= 0 ? '+' : ''}${comparison.overallDelta} vs previous assessment` : 'Baseline assessment snapshot'}</div>
+              <div class="muted-note">${esc(report.id)} · ${esc(DEMO_USER.name)}</div>
+            </div>
+          </div>
+          <div class="radar-wrap">${radarSvg(report.scores, previous?.scores)}</div>
+          <div class="radar-legend centered"><span class="legend-current">Current</span>${previous ? '<span class="legend-previous">Previous</span>' : ''}</div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Competency scores</div>
+            <span class="panel-sub">0–100 scale</span>
+          </div>
+          <div class="panel-body competency-list">${competencyRows}</div>
+        </div>
+
+        <div class="profile-two-col">
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">Strengths</div><span class="panel-sub">${report.strengths.length}</span></div>
+            <div class="panel-body">${strengthsHtml}</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><div class="panel-title">Development areas</div><span class="panel-sub">${report.developmentAreas.length}</span></div>
+            <div class="panel-body">${developmentHtml}</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body profile-actions-row">
+            <button class="btn btn-primary" type="button" data-goto="report">View growth report →</button>
+            <button class="btn" type="button" data-action="retake-assessment">Retake assessment</button>
+            <span class="muted-note">Reports are immutable snapshots — older results keep their original scores.</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  bindGoto($('#tab-profile'));
+  const retake = $('#tab-profile [data-action="retake-assessment"]');
+  if (retake) retake.addEventListener('click', () => {
+    startAssessmentFresh();
+    goto('assessment');
+  });
+}
+
+/* ---------------- Growth Report ---------------- */
+
+function renderReport() {
+  syncReportSelects();
+  const report = engine.getReport(state.selectedReportId);
+  const previous = engine.getPreviousReport(report.id);
+  const comparison = compareReports(report, previous);
+
+  const competencyBars = report.orderedScores
+    .map(
+      (item) => `
+      <div class="report-competency-row">
+        <span class="report-comp-name">${esc(item.label)}</span>
+        <div class="confidence-bar"><div class="confidence-fill ${scoreBand(item.score)}" style="width:${item.score}%"></div></div>
+        <span class="report-comp-score">${item.score}</span>
+      </div>`
+    )
+    .join('');
+
+  const recommendations = report.recommendations
+    .map(
+      (rec, index) => `
+      <div class="recommendation-card">
+        <div class="recommendation-head">
+          <span class="recommendation-num">0${index + 1}</span>
+          <span class="pill pill-accent">${esc(rec.competencyLabel)}</span>
+          <span class="pill pill-neutral">${esc(rec.timeframe)}</span>
+        </div>
+        <h5>${esc(rec.title)}</h5>
+        <p><strong>Why it matters:</strong> ${esc(rec.why)}</p>
+        <p><strong>Action:</strong> ${esc(rec.action)}</p>
+        <p class="recommendation-practice"><strong>Practice:</strong> ${esc(rec.practice)}</p>
+      </div>`
+    )
+    .join('');
+
+  const insights = report.insights
+    .map(
+      (insight) => `
+      <div class="report-insight">
+        <div class="report-insight-head">
+          <span class="pill pill-neutral">${esc(COMPETENCY_MAP[insight.category]?.label || insight.category)}</span>
+          ${statusPill(insight.status)}
+        </div>
+        <strong>${esc(insight.title)}</strong>
+        <p>${esc(insight.summary)}</p>
+        <p class="report-tip"><strong>Try this:</strong> ${esc(insight.tip)}</p>
+        <span class="report-source">${esc(insight.source)}</span>
+      </div>`
+    )
+    .join('');
+
+  $('#report-document').innerHTML = `
+    <div class="report-paper">
+      <div class="report-top">
+        <div class="report-brand"><span class="report-mark">◭</span> Prism Assessment</div>
+        <div class="report-meta">Growth Report · ${esc(report.id)}<br>${esc(formatDate(report.completedAt))}</div>
+      </div>
+      <div class="report-title-row">
+        <div>
+          <div class="eyebrow">Personalized growth report</div>
+          <h3>${esc(report.profileLabel)}</h3>
+          <p class="report-subtitle">Prepared for ${esc(report.participant || DEMO_USER.name)} · ${esc(report.assessmentTitle)}${comparison ? ` · ${comparison.overallDelta >= 0 ? '+' : ''}${comparison.overallDelta} vs previous` : ''}</p>
+        </div>
+        ${overallRing(report.overall, 'small')}
+      </div>
+
+      <section class="report-section">
+        <h4>Executive summary</h4>
+        <p>${esc(report.summary)}</p>
+        <p>${esc(report.coachNote)}</p>
+      </section>
+
+      <section class="report-section report-two-col">
+        <div>
+          <h4>Strengths</h4>
+          <ul class="report-list strengths">${report.strengths.map((item) => `<li><strong>${esc(item.label)}</strong> — ${esc(item.score)}/100</li>`).join('')}</ul>
+        </div>
+        <div>
+          <h4>Development areas</h4>
+          <ul class="report-list growth">${report.developmentAreas.map((item) => `<li><strong>${esc(item.label)}</strong> — ${esc(item.score)}/100</li>`).join('')}</ul>
+        </div>
+      </section>
+
+      <section class="report-section">
+        <h4>Competency snapshot</h4>
+        <div class="report-competency-list">${competencyBars}</div>
+      </section>
+
+      <section class="report-section">
+        <h4>Recommended actions</h4>
+        <div class="recommendation-list">${recommendations}</div>
+      </section>
+
+      <section class="report-section">
+        <h4>Practices from the Collective Intelligence</h4>
+        <div class="report-insight-list">${insights}</div>
+      </section>
+
+      <footer class="report-footer">
+        <p><strong>About this report:</strong> This is an illustrative demo artifact generated from deterministic fixtures. AI-style analysis is simulated and does not represent a clinical, legal or psychometric assessment. Report ${esc(report.id)} is stored as an immutable snapshot.</p>
+      </footer>
+    </div>`;
+}
+
+/* ---------------- Collective Intelligence ---------------- */
+
+function renderInsightNetwork() {
+  const counts = Object.fromEntries(COMPETENCIES.map((c) => [c.key, INSIGHTS.filter((i) => i.category === c.key).length]));
+  const cx = 210;
+  const cy = 110;
+  const radius = 78;
+  const nodes = COMPETENCIES.map((competency, index) => {
+    const angle = ((index * 60 - 90) * Math.PI) / 180;
+    const x = cx + radius * Math.cos(angle);
+    const y = cy + radius * Math.sin(angle);
+    const count = counts[competency.key] || 0;
+    return { competency, x, y, count, angle };
+  });
+  const edges = nodes
+    .map((node) => `<line x1="${cx}" y1="${cy}" x2="${node.x.toFixed(1)}" y2="${node.y.toFixed(1)}" stroke="#D9D5C9" stroke-width="1"/>`)
+    .join('');
+  const nodeSvg = nodes
+    .map((node) => {
+      const r = 7 + node.count * 2;
+      const lx = cx + (radius + 24) * Math.cos(node.angle);
+      const ly = cy + (radius + 24) * Math.sin(node.angle);
+      const cos = Math.cos(node.angle);
+      const anchor = Math.abs(cos) < 0.25 ? 'middle' : cos > 0 ? 'start' : 'end';
+      const shortName = node.competency.short.split(' ')[0];
+      return `<circle cx="${node.x.toFixed(1)}" cy="${node.y.toFixed(1)}" r="${r}" fill="${node.count >= 2 ? '#C5F05A' : '#EBE9DE'}" stroke="#20231F" stroke-width="1.2"/>
+        <text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" text-anchor="${anchor}" font-family="IBM Plex Mono, monospace" font-size="8" fill="#51544A">${esc(shortName)} (${node.count})</text>`;
+    })
+    .join('');
+  const svg = `<svg viewBox="0 0 420 220" role="img" aria-label="Collective intelligence network">
+    ${edges}
+    <circle cx="${cx}" cy="${cy}" r="30" fill="#20231F"/>
+    <text x="${cx}" y="${cy - 2}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="10" fill="#C5F05A">CI / ${INSIGHTS.length}</text>
+    <text x="${cx}" y="${cy + 11}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="7" fill="#F5F3EA">PRACTICES</text>
+    ${nodeSvg}
+  </svg>`;
+  const map = $('#insight-network');
+  if (map) map.innerHTML = svg;
+}
+
+function renderInsights() {
+  const latest = engine.getLatestReport();
+  const focusKeys = new Set(latest.developmentAreas.map((item) => item.key));
+  const categories = [{ key: 'all', label: 'All practices' }, ...COMPETENCIES.map((c) => ({ key: c.key, label: c.label }))];
+
+  $('#insight-filters').innerHTML = categories
+    .map((category) => {
+      const count = category.key === 'all' ? INSIGHTS.length : INSIGHTS.filter((item) => item.category === category.key).length;
+      return `<button type="button" class="filter-chip ${state.insightCategory === category.key ? 'active' : ''}" data-category="${esc(category.key)}">${esc(category.label)} <span>${count}</span></button>`;
+    })
+    .join('');
+  $$('#insight-filters .filter-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.insightCategory = btn.dataset.category;
+      renderInsights();
+    });
+  });
+
+  const search = $('#insight-search');
+  if (document.activeElement !== search) search.value = state.insightSearch;
+  const statusSelect = $('#insight-status');
+  statusSelect.value = state.insightStatus;
+
+  const q = state.insightSearch.trim().toLowerCase();
+  const filtered = INSIGHTS.filter((item) => {
+    if (state.insightCategory !== 'all' && item.category !== state.insightCategory) return false;
+    if (state.insightStatus !== 'all' && item.status !== state.insightStatus) return false;
+    if (!q) return true;
+    return [item.title, item.summary, item.tip, item.source].some((value) => String(value || '').toLowerCase().includes(q));
+  });
+
+  $('#insights-count').textContent = `${filtered.length} of ${INSIGHTS.length} practices`;
+  const totalEl = $('#observatory-total');
+  if (totalEl) totalEl.textContent = String(INSIGHTS.length);
+  const metaEl = $('#observatory-meta');
+  if (metaEl) {
+    const countStatus = (status) => INSIGHTS.filter((i) => i.status === status).length;
+    metaEl.textContent = `${countStatus('approved')} approved · ${countStatus('reviewed')} reviewed · ${countStatus('pending')} pending moderation · ${COMPETENCIES.length} competency areas`;
+  }
+  renderInsightNetwork();
+  $('#insights-grid').innerHTML = filtered.length
+    ? filtered
+        .map(
+          (insight) => `
+        <article class="insight-card ${focusKeys.has(insight.category) ? 'focus-match' : ''}">
+          <div class="insight-card-head">
+            <span class="pill pill-accent">${esc(COMPETENCY_MAP[insight.category]?.label || insight.category)}</span>
+            ${statusPill(insight.status)}
+          </div>
+          ${focusKeys.has(insight.category) ? '<span class="focus-badge">Supports your focus area</span>' : ''}
+          <h3>${esc(insight.title)}</h3>
+          <p>${esc(insight.summary)}</p>
+          <div class="insight-tip"><strong>Try this</strong><span>${esc(insight.tip)}</span></div>
+          <div class="insight-card-foot"><span>${esc(insight.source)}</span><span class="mono">${esc(formatDate(insight.date))}</span></div>
+        </article>`
+        )
+        .join('')
+    : '<div class="panel"><div class="panel-body"><div class="empty-state">No practices match the current search and filters.</div></div></div>';
+}
+
+/* ---------------- Events & init ---------------- */
+
+function resetDemo() {
+  engine.reset();
+  state.selectedReportId = engine.getLatestReport().id;
+  state.assessmentStarted = false;
+  state.currentIndex = 0;
+  state.answers = {};
+  state.insightCategory = 'all';
+  state.insightStatus = 'all';
+  state.insightSearch = '';
+  const search = $('#insight-search');
+  if (search) search.value = '';
+  goto('development');
+  renderSideAssessments();
+  showToast('Demo reset — sample reports and assessment state restored.');
+}
+
+function renderAll() {
+  renderSideAssessments();
+  if (state.tab === 'development') renderDevelopment();
+  if (state.tab === 'assessment') renderAssessment();
+  if (state.tab === 'profile') renderProfile();
+  if (state.tab === 'report') renderReport();
+  if (state.tab === 'insights') renderInsights();
+}
+
+function bindEvents() {
+  $$('#main-nav .nav-btn, #mobile-menu [data-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => goto(btn.dataset.tab));
+  });
+  const menuBtn = $('#btn-mobile-menu');
+  if (menuBtn) {
+    menuBtn.addEventListener('click', () => {
+      const menu = $('#mobile-menu');
+      const isHidden = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !isHidden);
+      menuBtn.setAttribute('aria-expanded', String(isHidden));
+      menuBtn.innerHTML = isHidden ? 'Close <span aria-hidden="true">×</span>' : 'Menu <span aria-hidden="true">+</span>';
+    });
+  }
+  const closeBtn = $('#btn-mobile-menu-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeMobileMenu);
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeMobileMenu();
+  });
+  bindGoto(document);
+  $('#btn-reset').addEventListener('click', resetDemo);
+
+  $('#profile-report-select').addEventListener('change', (event) => {
+    state.selectedReportId = event.target.value;
+    renderProfile();
+  });
+  $('#report-select').addEventListener('change', (event) => {
+    state.selectedReportId = event.target.value;
+    renderReport();
+  });
+  $('#btn-print-report').addEventListener('click', () => window.print());
+
+  $('#insight-search').addEventListener('input', (event) => {
+    state.insightSearch = event.target.value;
+    renderInsights();
+  });
+  $('#insight-status').addEventListener('change', (event) => {
+    state.insightStatus = event.target.value;
+    renderInsights();
+  });
+
+  $('#assessment-content').addEventListener('click', (event) => {
+    const target = event.target.closest('[data-action], [data-option], [data-scale]');
+    if (!target) return;
+    const action = target.dataset.action || (target.dataset.option != null ? 'option' : target.dataset.scale != null ? 'scale' : '');
+    const question = QUESTIONS[state.currentIndex];
+
+    if (action === 'start' || action === 'resume') {
+      state.assessmentStarted = true;
+      renderAssessment();
+      return;
+    }
+    if (action === 'restart') {
+      startAssessmentFresh();
+      return;
+    }
+    if (action === 'option') {
+      state.answers[question.id] = Number(target.dataset.option);
+      renderAssessment();
+      return;
+    }
+    if (action === 'scale') {
+      state.answers[question.id] = Number(target.dataset.scale);
+      renderAssessment();
+      return;
+    }
+    if (action === 'sample') {
+      state.answers[question.id] = question.sampleAnswer || '';
+      renderAssessment();
+      return;
+    }
+    if (action === 'back') {
+      if (state.currentIndex > 0) state.currentIndex -= 1;
+      renderAssessment();
+      return;
+    }
+    if (action === 'next') {
+      if (!isAnswered(question, state.answers[question.id])) return;
+      if (state.currentIndex === QUESTIONS.length - 1) submitAssessment();
+      else {
+        state.currentIndex += 1;
+        renderAssessment();
+      }
+      return;
+    }
+    if (action === 'dot') {
+      const index = Number(target.dataset.index);
+      if (Number.isInteger(index) && index >= 0 && index < QUESTIONS.length) {
+        state.currentIndex = index;
+        renderAssessment();
+      }
+    }
+  });
+
+  window.addEventListener('beforeprint', () => {
+    document.body.classList.add('printing-report');
+  });
+  window.addEventListener('afterprint', () => {
+    document.body.classList.remove('printing-report');
+  });
+}
+
+function init() {
+  bindEvents();
+  renderSideAssessments();
+  goto('development');
+}
+
+init();

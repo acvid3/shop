@@ -1,0 +1,411 @@
+// Deterministic demo data for Prism Assessment. No external APIs or real user data.
+
+export const COMPETENCIES = [
+  { key: 'communication', label: 'Communication', short: 'Communication', description: 'Clarity, listening and adapting messages to the audience.' },
+  { key: 'criticalThinking', label: 'Critical Thinking', short: 'Critical Thinking', description: 'Evaluating evidence, questioning assumptions and finding patterns.' },
+  { key: 'leadership', label: 'Leadership', short: 'Leadership', description: 'Aligning people, creating clarity and enabling others to deliver.' },
+  { key: 'adaptability', label: 'Adaptability', short: 'Adaptability', description: 'Adjusting plans and learning quickly when conditions change.' },
+  { key: 'decisionMaking', label: 'Decision Making', short: 'Decision Making', description: 'Choosing a course of action with incomplete information and trade-offs.' },
+  { key: 'emotionalIntelligence', label: 'Emotional Intelligence', short: 'Emotional Intelligence', description: 'Recognizing emotions, handling feedback and navigating tension.' },
+];
+
+export const ASSESSMENTS = [
+  {
+    id: 'leadership-communication',
+    title: 'Leadership & Communication',
+    subtitle: 'Core competency assessment',
+    description: 'A structured reflection across six competencies: communication, critical thinking, leadership, adaptability, decision making and emotional intelligence.',
+    minutes: 6,
+    status: 'available',
+    competencies: COMPETENCIES.map((c) => c.key),
+    sections: COMPETENCIES.map((c) => ({ key: c.key, weight: 1 })),
+  },
+  {
+    id: 'team-collaboration',
+    title: 'Team Collaboration',
+    subtitle: 'Coming soon',
+    description: 'How you build trust, share context and work through disagreement inside a team.',
+    minutes: 5,
+    status: 'coming-soon',
+    competencies: COMPETENCIES.map((c) => c.key),
+    sections: COMPETENCIES.map((c) => ({ key: c.key, weight: 1 })),
+  },
+  {
+    id: 'strategic-thinking',
+    title: 'Strategic Thinking',
+    subtitle: 'Coming soon',
+    description: 'Longer-horizon prioritization, ambiguity and decision quality.',
+    minutes: 7,
+    status: 'coming-soon',
+    competencies: COMPETENCIES.map((c) => c.key),
+    sections: COMPETENCIES.map((c) => ({ key: c.key, weight: 1 })),
+  },
+];
+
+export const ASSESSMENT_ID = 'leadership-communication';
+
+export const QUESTIONS = [
+  {
+    id: 'q1',
+    competency: 'communication',
+    type: 'multiple-choice',
+    weight: 1,
+    prompt: 'A teammate sends a long, unclear request before an important deadline. What is your first move?',
+    options: [
+      { text: 'Ask two focused questions to confirm the outcome and priority, then agree on a format.', score: 100 },
+      { text: 'Rewrite the request yourself and start working on the most likely interpretation.', score: 72 },
+      { text: 'Reply asking for a shorter message and wait until they rewrite it.', score: 42 },
+      { text: 'Complete it your own way and clarify later if needed.', score: 24 },
+    ],
+  },
+  {
+    id: 'q2',
+    competency: 'communication',
+    type: 'rating-scale',
+    weight: 1,
+    prompt: 'I adapt the depth and style of my communication to the audience I am speaking with.',
+    scaleLabels: ['Rarely', 'Sometimes', 'Often', 'Very often', 'Consistently'],
+  },
+  {
+    id: 'q3',
+    competency: 'criticalThinking',
+    type: 'situational',
+    weight: 1,
+    scenario: 'A weekly report shows a sudden 30% drop in conversion. There are no comments on the chart and the data owner is unavailable.',
+    prompt: 'What is the most reliable next step?',
+    options: [
+      { text: 'Break the data down by segment and time period, then list two or three plausible hypotheses before acting.', score: 100 },
+      { text: 'Wait for the data owner to return and explain the drop.', score: 48 },
+      { text: 'Assume a tracking bug and ignore the report this week.', score: 35 },
+      { text: 'Launch a discount campaign immediately to recover the numbers.', score: 22 },
+    ],
+  },
+  {
+    id: 'q4',
+    competency: 'criticalThinking',
+    type: 'multiple-choice',
+    weight: 1,
+    prompt: 'When you evaluate a new idea or proposal, what do you usually do first?',
+    options: [
+      { text: 'Clarify the goal and identify the key assumptions and evidence behind it.', score: 100 },
+      { text: 'Estimate the cost and effort before considering the upside.', score: 65 },
+      { text: 'Compare it with what competitors are doing.', score: 52 },
+      { text: 'Go with the strongest intuition in the room.', score: 28 },
+    ],
+  },
+  {
+    id: 'q5',
+    competency: 'leadership',
+    type: 'situational',
+    weight: 1,
+    scenario: 'A deadline is tomorrow, the team is tired and one critical task is still unowned.',
+    prompt: 'What would you do?',
+    options: [
+      { text: 'Reprioritize with the team, name the one outcome that matters most and assign ownership to the person best matched to it.', score: 100 },
+      { text: 'Take all remaining work yourself so the team can rest.', score: 58 },
+      { text: 'Ask for a deadline extension before checking what is actually left.', score: 40 },
+      { text: 'Escalate the delay and let the team sort out the work.', score: 22 },
+    ],
+  },
+  {
+    id: 'q6',
+    competency: 'leadership',
+    type: 'rating-scale',
+    weight: 1,
+    prompt: 'I help people understand how their work connects to the team’s broader goals.',
+    scaleLabels: ['Rarely', 'Sometimes', 'Often', 'Very often', 'Consistently'],
+  },
+  {
+    id: 'q7',
+    competency: 'adaptability',
+    type: 'situational',
+    weight: 1,
+    scenario: 'A tool your team depends on is replaced with a new platform in two weeks. You have already built a workflow around the old tool.',
+    prompt: 'What is your approach?',
+    options: [
+      { text: 'Map what must migrate, test the riskiest step early and adjust the workflow with what the new tool does best.', score: 100 },
+      { text: 'Rebuild everything exactly as it was in the new tool.', score: 62 },
+      { text: 'Wait until the switch happens and solve issues as they appear.', score: 38 },
+      { text: 'Ask the team to keep using the old tool unofficially.', score: 18 },
+    ],
+  },
+  {
+    id: 'q8',
+    competency: 'adaptability',
+    type: 'open-text',
+    weight: 1,
+    prompt: 'Describe a time you adapted to a sudden change. What did you do, and what did you learn?',
+    placeholder: 'Write a few sentences about a real or hypothetical situation…',
+    sampleAnswer: 'When our priorities changed mid-project, I mapped the new goal, discussed the trade-offs with the team, adjusted the plan in small steps and checked feedback early. I learned that clear communication and testing quickly made the change much less risky.',
+  },
+  {
+    id: 'q9',
+    competency: 'decisionMaking',
+    type: 'multiple-choice',
+    weight: 1,
+    prompt: 'You must make a decision with incomplete information and a fixed deadline. What do you do?',
+    options: [
+      { text: 'Define the reversible and irreversible parts, choose the best available option and set a checkpoint to review it.', score: 100 },
+      { text: 'Collect more data until you feel completely certain, even if it delays the decision.', score: 52 },
+      { text: 'Pick the option that is easiest to defend if asked later.', score: 40 },
+      { text: 'Delegate the decision to whoever is most senior.', score: 24 },
+    ],
+  },
+  {
+    id: 'q10',
+    competency: 'decisionMaking',
+    type: 'rating-scale',
+    weight: 1,
+    prompt: 'I make decisions by balancing available data with practical constraints.',
+    scaleLabels: ['Rarely', 'Sometimes', 'Often', 'Very often', 'Consistently'],
+  },
+  {
+    id: 'q11',
+    competency: 'emotionalIntelligence',
+    type: 'multiple-choice',
+    weight: 1,
+    prompt: 'A colleague disagrees with you sharply during a meeting. How do you usually respond?',
+    options: [
+      { text: 'Pause, acknowledge their point and ask what concern sits behind it before responding.', score: 100 },
+      { text: 'Defend my position with stronger evidence right away.', score: 55 },
+      { text: 'Move on to the next agenda item to avoid tension.', score: 40 },
+      { text: 'Match their tone so they understand the point is important.', score: 22 },
+    ],
+  },
+  {
+    id: 'q12',
+    competency: 'emotionalIntelligence',
+    type: 'open-text',
+    weight: 1,
+    prompt: 'How do you respond when someone gives you difficult feedback?',
+    placeholder: 'Share how you typically react and what you do next…',
+    sampleAnswer: 'I listen fully, ask clarifying questions and separate the feedback from my first reaction. I thank the person, reflect on what is useful, and follow up with a specific change or question so I can learn from it.',
+  },
+];
+
+export const ASSESSMENT_TYPES = {
+  'multiple-choice': 'Multiple choice',
+  situational: 'Situational',
+  'rating-scale': 'Rating scale',
+  'open-text': 'Open response',
+};
+
+export const PROFILE_FIXTURES = {
+  high: {
+    label: 'High performer',
+    summary:
+      'Your profile shows a strong, well-rounded foundation. You combine clear communication with thoughtful analysis and the ability to keep people aligned when priorities shift.',
+    coachNote: 'Keep stretching into strategic decisions and create more opportunities for others to lead.',
+  },
+  balanced: {
+    label: 'Balanced performer',
+    summary:
+      'Your profile shows solid, consistent strengths with a few clear opportunities to grow. You already handle many situations well; targeted practice will turn good habits into reliable strengths.',
+    coachNote: 'Choose one development area at a time and look for real situations to apply the practice.',
+  },
+  growth: {
+    label: 'Growth opportunity',
+    summary:
+      'Your profile highlights meaningful strengths alongside several areas with clear room to grow. This is a useful starting point: focus on a small set of practical habits and revisit your progress in a few weeks.',
+    coachNote: 'Start with one communication or decision-making habit that you can practice every week.',
+  },
+};
+
+export const RECOMMENDATION_LIBRARY = {
+  communication: {
+    title: 'Make the ask explicit before work begins',
+    why: 'Clarifying outcomes early prevents rework and helps others commit to the same result.',
+    action: 'Before starting a task, summarise the goal, audience and definition of done in 2–3 sentences and confirm them.',
+    practice: 'Use a “what / why / by when” structure in your next three requests or briefs.',
+    timeframe: '2 weeks',
+  },
+  criticalThinking: {
+    title: 'Separate observations from interpretations',
+    why: 'Strong analysis starts by noticing the difference between what the data shows and what you think it means.',
+    action: 'Write down three facts and two possible explanations before recommending a next step.',
+    practice: 'Pick one recurring report each week and list the assumptions you are making.',
+    timeframe: '3 weeks',
+  },
+  leadership: {
+    title: 'Create clarity around ownership and goals',
+    why: 'People deliver better when the priority and owner are explicit, especially under pressure.',
+    action: 'At the start of a busy period, name the single most important outcome and confirm who owns each part.',
+    practice: 'Close your next three team check-ins by restating priorities and ownership.',
+    timeframe: '3 weeks',
+  },
+  adaptability: {
+    title: 'Test the riskiest assumption early',
+    why: 'Adapting quickly is easier when you learn from small experiments instead of waiting for the perfect plan.',
+    action: 'Identify the one step most likely to change when a plan shifts and validate it first.',
+    practice: 'When something changes, write a one-page adjustment plan with a feedback checkpoint.',
+    timeframe: '2 weeks',
+  },
+  decisionMaking: {
+    title: 'Match decision speed to reversibility',
+    why: 'Reversible decisions can be tested quickly; irreversible decisions deserve more analysis.',
+    action: 'Classify the decision as reversible or irreversible, set a review point and decide with the best available information.',
+    practice: 'Use a one-sentence decision log with assumptions and a review date for your next three decisions.',
+    timeframe: '3 weeks',
+  },
+  emotionalIntelligence: {
+    title: 'Listen before you defend',
+    why: 'People usually want to feel understood before they can hear a different point of view.',
+    action: 'In tense moments, pause and ask a clarifying question before sharing your reaction.',
+    practice: 'After difficult feedback, summarise what you heard and ask what outcome matters most.',
+    timeframe: '2 weeks',
+  },
+};
+
+export const SEED_REPORTS = [
+  {
+    id: 'RPT-2084',
+    assessmentId: ASSESSMENT_ID,
+    assessmentTitle: 'Leadership & Communication',
+    completedAt: '2026-12-05T10:20:00.000Z',
+    participant: 'Demo Participant',
+    scores: {
+      communication: 84,
+      criticalThinking: 80,
+      leadership: 76,
+      adaptability: 82,
+      decisionMaking: 74,
+      emotionalIntelligence: 79,
+    },
+    overall: 79.17,
+    answers: {},
+    seeded: true,
+  },
+  {
+    id: 'RPT-2011',
+    assessmentId: ASSESSMENT_ID,
+    assessmentTitle: 'Leadership & Communication',
+    completedAt: '2026-10-18T15:05:00.000Z',
+    participant: 'Demo Participant',
+    scores: {
+      communication: 78,
+      criticalThinking: 74,
+      leadership: 69,
+      adaptability: 77,
+      decisionMaking: 66,
+      emotionalIntelligence: 72,
+    },
+    overall: 72.67,
+    answers: {},
+    seeded: true,
+  },
+];
+
+export const INSIGHTS = [
+  {
+    id: 'ins-101',
+    category: 'communication',
+    title: 'One clarifying question before starting',
+    summary: 'An operations lead stopped rewriting requests and instead asked one question: “What does success look like?” Rework dropped noticeably the next month.',
+    tip: 'In your next brief, add a one-line definition of done.',
+    source: 'Anonymous participant · Assessment cohort A-204',
+    status: 'approved',
+    date: '2026-12-02',
+  },
+  {
+    id: 'ins-102',
+    category: 'communication',
+    title: 'Summarise meetings in 3 bullets',
+    summary: 'A team started closing every meeting with three bullets: decision, owner, due date. People reported far fewer “I thought someone else was doing it” moments.',
+    tip: 'Try a three-bullet close in your next team meeting.',
+    source: 'Anonymous participant · Cohort A-204',
+    status: 'approved',
+    date: '2026-11-28',
+  },
+  {
+    id: 'ins-103',
+    category: 'criticalThinking',
+    title: 'Ask “what would change my mind?”',
+    summary: 'Before committing to a plan, a product manager asked what evidence would make the team reconsider. It surfaced hidden assumptions early.',
+    tip: 'Write down one piece of evidence that would change your current opinion.',
+    source: 'Anonymous participant · Cohort A-203',
+    status: 'reviewed',
+    date: '2026-11-22',
+  },
+  {
+    id: 'ins-104',
+    category: 'decisionMaking',
+    title: 'Decision log with review dates',
+    summary: 'A founder kept a lightweight decision log: choice, assumptions, review date. Six weeks later the team could see which assumptions were wrong and adjust faster.',
+    tip: 'Add a review date to your next non-trivial decision.',
+    source: 'Anonymous participant · Cohort A-204',
+    status: 'approved',
+    date: '2026-12-01',
+  },
+  {
+    id: 'ins-105',
+    category: 'leadership',
+    title: 'Name one outcome, not five',
+    summary: 'When a team was overloaded, a lead reduced the week’s goals to one measurable outcome and two enablers. Morale and delivery both improved.',
+    tip: 'Before your next busy week, pick the one outcome that matters most.',
+    source: 'Anonymous participant · Cohort A-202',
+    status: 'approved',
+    date: '2026-11-19',
+  },
+  {
+    id: 'ins-106',
+    category: 'adaptability',
+    title: 'A 30-minute adjustment check-in',
+    summary: 'After a tool change, one team held a short weekly check-in focused on what was breaking and what to change next. Problems were solved sooner and people felt heard.',
+    tip: 'Schedule a short adjustment check-in after your next change.',
+    source: 'Anonymous participant · Cohort A-203',
+    status: 'reviewed',
+    date: '2026-11-25',
+  },
+  {
+    id: 'ins-107',
+    category: 'emotionalIntelligence',
+    title: 'Reflect before replying',
+    summary: 'A consultant began drafting difficult replies in a separate window and waiting ten minutes before sending. Conversations became more constructive.',
+    tip: 'Draft the reply first, then ask what outcome you want before sending.',
+    source: 'Anonymous participant · Cohort A-204',
+    status: 'approved',
+    date: '2026-12-03',
+  },
+  {
+    id: 'ins-108',
+    category: 'emotionalIntelligence',
+    title: 'Ask what the feedback is for',
+    summary: 'When receiving hard feedback, a designer asked: “What would better look like for you?” It turned a vague criticism into a concrete change.',
+    tip: 'In your next feedback conversation, ask for one specific example.',
+    source: 'Anonymous participant · Cohort A-203',
+    status: 'pending',
+    date: '2026-12-06',
+  },
+  {
+    id: 'ins-109',
+    category: 'decisionMaking',
+    title: 'Separate reversible and irreversible choices',
+    summary: 'Leaders who classified decisions by reversibility reported moving faster on small choices and being more deliberate on major ones.',
+    tip: 'Label your next decision as reversible or irreversible before choosing.',
+    source: 'Anonymous participant · Cohort A-202',
+    status: 'reviewed',
+    date: '2026-11-16',
+  },
+  {
+    id: 'ins-110',
+    category: 'leadership',
+    title: 'Ask before assigning the stretch task',
+    summary: 'A team lead started asking people which growth area they wanted next. Stretch assignments became more motivating and needed less follow-up.',
+    tip: 'Ask a teammate which skill they want to practice this quarter.',
+    source: 'Anonymous participant · Cohort A-204',
+    status: 'pending',
+    date: '2026-12-07',
+  },
+];
+
+export const STATUS_LABELS = {
+  approved: 'Approved',
+  reviewed: 'Reviewed',
+  pending: 'Pending moderation',
+};
+
+export const DEMO_USER = {
+  name: 'Demo Participant',
+  initials: 'DP',
+  role: 'Interactive demo profile',
+};
